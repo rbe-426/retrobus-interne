@@ -17,20 +17,23 @@ export const TEMPLATE_PLACEHOLDERS = [
   'DEVIS_LINES_TR', 'TOTAL_BRUT', 'REMISE', 'TOTAL_HT', 'TVA', 'TAUX_TVA',
   'MONTANT', 'PRIX_NET', 'ACOMPTE', 'CONDITION_ACOMPTE', 'RESTE_A_PAYER',
   'REFERENCE_DEVIS', 'NOTES', 'CONDITIONS_PAIEMENT', 'LIBELLE_NET', 'TITRE_CONDITIONS', 'BLOC_TOTAUX',
-  'LOGO_IMG', 'BANDE_ENTETE', 'LOGO_BIG', 'LOGO_SMALL'
+  'LOGO_IMG', 'BANDE_ENTETE', 'LOGO_BIG', 'LOGO_SMALL', 'LOGO_DROITE'
 ];
 
 export const DEFAULT_TEMPLATE_ID = '__default__';
 
 // Chemin vers /public/icons/logo_devis.png (ou chaîne data:image/...;base64,...)
 export const DEFAULT_RBE_LOGO = '/icons/logo_devis.png';
+// Logo affiché à droite de l'en-tête (facultatif : ignoré tant que le fichier n'existe pas)
+export const RIGHT_LOGO = '/icons/logo_devis_droite.png';
 
 export const DEFAULT_TEMPLATE = {
   id: DEFAULT_TEMPLATE_ID,
   name: 'Modèle standard Rétrobus',
   isBuiltIn: true,
   htmlContent: `<style>
-.rbe{background:#ffffff;font-family:Inter,Arial,Helvetica,sans-serif;color:#1e293b;font-size:12.5px;max-width:800px;margin:0 auto;padding:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap');
+.rbe{background:#ffffff;font-family:'Montserrat',Inter,Arial,Helvetica,sans-serif;color:#1e293b;font-size:12.5px;max-width:800px;margin:0 auto;padding:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 .rbe table{border-collapse:collapse;width:100%;}
 .rbe tr,.rbe .box,.rbe .bloc-break{break-inside:avoid;page-break-inside:avoid;}
 .rbe .muted{color:#64748b;font-size:11px;}
@@ -46,6 +49,7 @@ export const DEFAULT_TEMPLATE = {
         {{LOGO_IMG}}
       </td>
       <td style="padding-bottom:14px;text-align:right;vertical-align:middle;width:55%;">
+        {{LOGO_DROITE}}
         <div class="muted">Date : <strong style="color:#334155;">{{DATE}}</strong></div>
         <div class="muted">{{ECHEANCE}}</div>
         <div class="muted">{{REFERENCE_DEVIS}}</div>
@@ -57,7 +61,7 @@ export const DEFAULT_TEMPLATE = {
     <tr>
       <td class="box" style="width:50%;background:#f8fafc;border:1px solid #e2e8f0;">
         <div class="lbl" style="color:#94a3b8;">Émetteur</div>
-        <div style="font-weight:700;color:#0f172a;margin-top:4px;">Association Rétro Bus Essonne</div>
+        <div style="font-weight:700;color:#0f172a;margin-top:4px;">Association RétroBus Essonne</div>
         <div class="muted" style="font-size:11.5px;">Représentée par M. BELAIDI Waiyl (Président)</div>
         <div class="muted" style="margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;line-height:1.5;">
           RNA : W912016571 | SIRET : 942 508 607 00010<br/>
@@ -194,6 +198,7 @@ let defaultLogoDataUrl = null;
 let defaultLogoPromise = null;
 
 export const preloadDefaultLogo = () => {
+  preloadRightLogo();
   if (defaultLogoDataUrl) return Promise.resolve(defaultLogoDataUrl);
   if (typeof window === 'undefined') return Promise.resolve(null);
   if (!defaultLogoPromise) {
@@ -211,6 +216,22 @@ export const preloadDefaultLogo = () => {
   return defaultLogoPromise;
 };
 preloadDefaultLogo();
+
+let rightLogoDataUrl = null;
+const preloadRightLogo = () => {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  return fetch(RIGHT_LOGO, { cache: 'no-cache' })
+    .then((response) => (response.ok && /^image\//.test(response.headers.get('content-type') || '') ? response.blob() : Promise.reject(new Error('absent'))))
+    .then((blob) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    }))
+    .then((dataUrl) => { rightLogoDataUrl = dataUrl; return dataUrl; })
+    .catch(() => null);
+};
+preloadRightLogo();
 
 // Remplace les anciennes URLs absolues du logo par défaut (HTML déjà enregistré)
 const inlineDefaultLogo = (html) => (defaultLogoDataUrl
@@ -315,7 +336,7 @@ export const buildTemplateData = (doc = {}) => {
   };
 };
 
-const RAW_HTML_KEYS = new Set(['DEVIS_LINES_TR', 'BLOC_TOTAUX', 'BANDE_ENTETE', 'LOGO_IMG']);
+const RAW_HTML_KEYS = new Set(['DEVIS_LINES_TR', 'BLOC_TOTAUX', 'BANDE_ENTETE', 'LOGO_IMG', 'LOGO_DROITE']);
 
 /** Rend le HTML interne du document (sans <html>/<body>) avec logo ancré en haut à gauche. */
 export const renderTemplate = (template = {}, doc = {}) => {
@@ -328,6 +349,9 @@ export const renderTemplate = (template = {}, doc = {}) => {
 
   const data = {
     ...buildTemplateData(doc),
+    LOGO_DROITE: rightLogoDataUrl
+      ? `<img src="${rightLogoDataUrl}" alt="" style="display:block;margin-left:auto;margin-bottom:6px;max-width:220px;max-height:64px;width:auto;height:auto;object-fit:contain;" />`
+      : '',
     LOGO_IMG: logoImgHtml,
     BANDE_ENTETE: logoImgHtml,
     LOGO_BIG: resolvedLogo,
@@ -358,7 +382,8 @@ export const renderPreviewHtml = (template = {}, doc = {}, { wrapped = true } = 
   <meta charset="utf-8" />
   <title>Aperçu ${escapeHtml(doc.type === 'INVOICE' ? 'Facture' : 'Devis')} — URBEX</title>
   <style>
-    body { margin: 0; padding: 24px; background: #e2e8f0; font-family: Inter, Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap');
+    body { margin: 0; padding: 24px; background: #e2e8f0; font-family: 'Montserrat', Inter, Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .sheet { background: #ffffff; max-width: 840px; margin: 0 auto; padding: 20px; border-radius: 14px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08); }
     @page { size: A4 portrait; margin: 8mm 10mm; }
     @media print {

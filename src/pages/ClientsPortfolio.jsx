@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box, Container, Heading, Text, HStack, VStack, Button, Input, Select, Textarea, Badge, SimpleGrid,
   Card, CardBody, FormControl, FormLabel, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody,
-  ModalFooter, ModalCloseButton, Table, Thead, Tbody, Tr, Th, Td, IconButton, Stat, StatLabel, StatNumber,
+  ModalFooter, ModalCloseButton, Flex, Icon, Drawer, DrawerOverlay, DrawerContent, DrawerBody, Table, Thead, Tbody, Tr, Th, Td, IconButton, Stat, StatLabel, StatNumber,
   Spinner, Tag, TagLabel, useDisclosure, useToast, useColorModeValue, InputGroup, InputLeftElement, Divider, Tooltip
 } from '@chakra-ui/react';
-import { FiPlus, FiSearch, FiTrash2, FiDownload, FiFileText, FiFolder, FiEdit2, FiArrowLeft } from 'react-icons/fi';
+import { FiPlus, FiSearch, FiTrash2, FiDownload, FiFileText, FiFolder, FiEdit2, FiMenu, FiBriefcase, FiUsers, FiLayers } from 'react-icons/fi';
 import { Link as RouterLink } from 'react-router-dom';
 import { fetchWithCSRF } from '../lib/csrfClient.js';
 import DevisWizard from '../components/Finance/DevisWizard.jsx';
+import { getStatusMeta } from '../lib/financeStatuses.js';
 
 const TYPES = {
   ENTREPRISE: 'Entreprise', COLLECTIVITE: 'Collectivité', ASSOCIATION: 'Association',
@@ -17,6 +18,12 @@ const TYPES = {
 const STATUSES = { PROSPECT: 'Prospect', ACTIVE: 'Actif', INACTIVE: 'Inactif' };
 const STATUS_COLORS = { PROSPECT: 'orange', ACTIVE: 'green', INACTIVE: 'gray' };
 const PORTFOLIO_COLORS = ['blue', 'green', 'purple', 'orange', 'red', 'teal', 'pink', 'cyan'];
+
+const NAV = [
+  { id: 'documents', label: 'Devis & factures', description: 'Tous les documents', icon: FiFileText },
+  { id: 'clients', label: 'Clients', description: 'Fiches et suivi', icon: FiUsers },
+  { id: 'portfolios', label: 'Portefeuilles', description: 'Regroupements de clients', icon: FiLayers }
+];
 
 const eur = (n) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n || 0);
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
@@ -233,7 +240,7 @@ function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument }) {
                     <Td>{d.title}</Td>
                     <Td>{fmtDate(d.date)}</Td>
                     <Td isNumeric>{eur(d.amount)}</Td>
-                    <Td>{d.type === 'INVOICE' ? d.invoiceStatus : d.quoteStatus}</Td>
+                    <Td><Badge colorScheme={getStatusMeta(d).color} variant="subtle">{getStatusMeta(d).label}</Badge></Td>
                   </Tr>
                 ))}
               </Tbody>
@@ -264,14 +271,20 @@ export default function ClientsPortfolio() {
   const [selected, setSelected] = useState(null);
   const [editingClient, setEditingClient] = useState(null);
   const [editingPortfolio, setEditingPortfolio] = useState(null);
-  const [wizard, setWizard] = useState({ open: false, client: null, type: 'QUOTE' });
+  const [wizard, setWizard] = useState({ open: false, client: null, type: 'QUOTE', doc: null });
+  const [section, setSection] = useState('documents');
+  const [documents, setDocuments] = useState([]);
+  const [docTypeFilter, setDocTypeFilter] = useState('');
+  const [docClientFilter, setDocClientFilter] = useState('');
+  const navDrawer = useDisclosure();
   const clientModal = useDisclosure();
   const portfolioModal = useDisclosure();
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [c, p] = await Promise.all([api('/api/finance/clients'), api('/api/finance/portfolios')]);
+      const [c, p, d] = await Promise.all([api('/api/finance/clients'), api('/api/finance/portfolios'), api('/api/finance/documents')]);
+      setDocuments(Array.isArray(d) ? d : []);
       setClients(c);
       setPortfolios(p);
       setSelected((cur) => (cur ? c.find((x) => x.id === cur.id) || null : null));
@@ -338,17 +351,14 @@ export default function ClientsPortfolio() {
       taxRate: doc.totals?.taxRate || 0,
       taxAmount: doc.totals?.taxAmount || 0,
       amount: doc.totals?.total || 0,
-      quoteStatus: doc.type === 'QUOTE' ? 'DRAFT' : null,
-      invoiceStatus: doc.type === 'INVOICE' ? 'DRAFT' : null,
       eventId: doc.eventId || null,
       memberId: doc.memberId || null,
       destinataireName: doc.clientName || null,
       destinataireAdresse: doc.clientAddress || null,
       destinataireSociete: doc.clientCompany || null,
       destinataireContacts: doc.clientContacts || null,
-      clientId: doc.clientId || null,
+      clientId: doc.clientId || (doc.id ? '' : null),
       notes: doc.notes || null,
-      amountPaid: 0,
       paymentTerms: doc.paymentTerms || '30',
       templateId: doc.templateId && doc.templateId !== '__default__' ? doc.templateId : null,
       pricingData: doc.pricing ? JSON.stringify(doc.pricing) : null,
@@ -362,62 +372,134 @@ export default function ClientsPortfolio() {
         reader.readAsDataURL(doc.uploadedFile);
       });
     }
-    const saved = await api('/api/finance/documents', { method: 'POST', body: JSON.stringify(payload) });
-    toast({ status: 'success', title: `${doc.type === 'QUOTE' ? 'Devis' : 'Facture'} créé(e)`, description: `${saved.number} - ${saved.title}` });
+    if (!doc.id) {
+      payload.quoteStatus = doc.type === 'QUOTE' ? 'DRAFT' : null;
+      payload.invoiceStatus = doc.type === 'INVOICE' ? 'DRAFT' : null;
+      payload.amountPaid = 0;
+    }
+    const saved = await api(doc.id ? `/api/finance/documents/${encodeURIComponent(doc.id)}` : '/api/finance/documents', { method: doc.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+    toast({ status: 'success', title: `${doc.type === 'QUOTE' ? 'Devis' : 'Facture'} ${doc.id ? 'mis(e) à jour' : 'créé(e)'}`, description: `${saved.number} - ${saved.title}` });
     load();
   };
 
   const portfolioName = (id) => portfolios.find((p) => p.id === id);
 
-  return (
-    <Container maxW="7xl" py={6}>
-      <HStack mb={4} justify="space-between" wrap="wrap" gap={2}>
-        <HStack>
-          <IconButton as={RouterLink} to="/accueil/myrbe" aria-label="Retour" icon={<FiArrowLeft />} variant="ghost" />
-          <Heading size="lg">Clients & portefeuilles</Heading>
-        </HStack>
-        <HStack wrap="wrap">
-          <Tooltip label="Crée les fiches clients à partir des devis et factures existants (sans doublons)">
-            <Button leftIcon={<FiDownload />} variant="outline" onClick={importExisting}>Importer depuis les documents</Button>
-          </Tooltip>
-          <Button leftIcon={<FiPlus />} colorScheme="blue" onClick={() => { setEditingClient(null); clientModal.onOpen(); }}>Nouveau client</Button>
-        </HStack>
-      </HStack>
+  const filteredDocs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return documents.filter((d) => {
+      if (docTypeFilter && d.type !== docTypeFilter) return false;
+      if (docClientFilter === '__none__' ? d.clientId : docClientFilter && d.clientId !== docClientFilter) return false;
+      if (!q) return true;
+      return [d.number, d.title, d.destinataireName, d.destinataireSociete].some((v) => String(v || '').toLowerCase().includes(q));
+    });
+  }, [documents, query, docTypeFilter, docClientFilter]);
 
-      <Card bg={cardBg} mb={4}>
-        <CardBody>
-          <HStack justify="space-between" mb={3}>
-            <Heading size="sm">Portefeuilles</Heading>
-            <Button size="sm" leftIcon={<FiPlus />} onClick={() => { setEditingPortfolio(null); portfolioModal.onOpen(); }}>Nouveau portefeuille</Button>
-          </HStack>
-          <HStack wrap="wrap" spacing={2}>
-            <Tag size="lg" cursor="pointer" colorScheme={portfolioFilter === '' ? 'blue' : 'gray'} onClick={() => setPortfolioFilter('')}><TagLabel>Tous ({clients.length})</TagLabel></Tag>
-            {portfolios.map((p) => (
-              <Tag key={p.id} size="lg" colorScheme={p.color || 'blue'} variant={portfolioFilter === p.id ? 'solid' : 'subtle'} cursor="pointer" onClick={() => setPortfolioFilter(p.id)}>
-                <TagLabel>{p.name} ({clients.filter((c) => c.portfolioId === p.id).length})</TagLabel>
-                <IconButton aria-label="Modifier" size="xs" variant="unstyled" display="inline-flex" icon={<FiEdit2 />} onClick={(e) => { e.stopPropagation(); setEditingPortfolio(p); portfolioModal.onOpen(); }} />
-                <IconButton aria-label="Supprimer" size="xs" variant="unstyled" display="inline-flex" icon={<FiTrash2 />} onClick={(e) => { e.stopPropagation(); removePortfolio(p); }} />
-              </Tag>
-            ))}
-            <Tag size="lg" cursor="pointer" colorScheme={portfolioFilter === '__none__' ? 'blue' : 'gray'} onClick={() => setPortfolioFilter('__none__')}><TagLabel>Sans portefeuille</TagLabel></Tag>
-          </HStack>
+  const openWizard = (patch) => setWizard({ open: true, client: null, type: 'QUOTE', doc: null, ...patch });
+  const current = NAV.find((n) => n.id === section);
+
+  const nav = (
+    <VStack align="stretch" spacing={0} h="full">
+      <Box px={5} py={5} borderBottomWidth="1px" borderColor="whiteAlpha.300">
+        <HStack spacing={3}>
+          <Flex w="36px" h="36px" align="center" justify="center" bg="rbe.500" color="white" borderRadius="md"><Icon as={FiBriefcase} boxSize={5} /></Flex>
+          <Box minW={0}><Heading size="sm" color="white">Clients & documents</Heading><Text fontSize="xs" color="whiteAlpha.700">Administration URBEX</Text></Box>
+        </HStack>
+      </Box>
+      <VStack align="stretch" spacing={1} px={3} py={5} flex={1}>
+        {NAV.map((item) => {
+          const active = item.id === section;
+          return (
+            <Button key={item.id} variant="ghost" justifyContent="flex-start" minH="46px" px={3}
+              color={active ? 'white' : 'whiteAlpha.800'} bg={active ? 'rbe.500' : 'transparent'}
+              borderLeft="3px solid" borderLeftColor={active ? 'white' : 'transparent'} borderRadius="md"
+              _hover={{ bg: active ? 'rbe.600' : 'whiteAlpha.200', color: 'white' }}
+              onClick={() => { setSection(item.id); setQuery(''); navDrawer.onClose(); }}>
+              <HStack spacing={3} w="full" minW={0}>
+                <Icon as={item.icon} boxSize={4} flexShrink={0} />
+                <Box textAlign="left" minW={0}>
+                  <Text fontSize="sm" fontWeight={active ? '700' : '600'} noOfLines={1}>{item.label}</Text>
+                  <Text fontSize="xs" color={active ? 'whiteAlpha.800' : 'whiteAlpha.600'} noOfLines={1}>{item.description}</Text>
+                </Box>
+              </HStack>
+            </Button>
+          );
+        })}
+      </VStack>
+      <Box px={5} py={4} borderTopWidth="1px" borderColor="whiteAlpha.300">
+        <Button as={RouterLink} to="/accueil/myrbe/gestion-financiere" size="xs" variant="link" color="whiteAlpha.700">← Gestion financière</Button>
+      </Box>
+    </VStack>
+  );
+
+  const searchBox = (placeholder) => (
+    <InputGroup maxW="320px">
+      <InputLeftElement pointerEvents="none"><FiSearch /></InputLeftElement>
+      <Input bg={cardBg} placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)} />
+    </InputGroup>
+  );
+
+  const documentsSection = (
+    <VStack align="stretch" spacing={4}>
+      <HStack wrap="wrap" spacing={3}>
+        {searchBox('Rechercher un devis ou une facture…')}
+        <Select maxW="180px" bg={cardBg} placeholder="Devis et factures" value={docTypeFilter} onChange={(e) => setDocTypeFilter(e.target.value)}>
+          <option value="QUOTE">Devis</option>
+          <option value="INVOICE">Factures</option>
+        </Select>
+        <Select maxW="240px" bg={cardBg} placeholder="Tous les clients" value={docClientFilter} onChange={(e) => setDocClientFilter(e.target.value)}>
+          <option value="__none__">Sans fiche client</option>
+          {clients.map((c) => <option key={c.id} value={c.id}>{c.company || c.name}</option>)}
+        </Select>
+        <Button leftIcon={<FiPlus />} colorScheme="blue" variant="outline" onClick={() => openWizard({ type: 'QUOTE' })}>Nouveau devis</Button>
+        <Button leftIcon={<FiPlus />} colorScheme="purple" onClick={() => openWizard({ type: 'INVOICE' })}>Nouvelle facture</Button>
+      </HStack>
+      <Card bg={cardBg} variant="outline">
+        <CardBody overflowX="auto">
+          {loading ? <Spinner /> : filteredDocs.length === 0 ? (
+            <Text color="gray.500" py={6} textAlign="center">Aucun document.</Text>
+          ) : (
+            <Table size="sm">
+              <Thead><Tr><Th>N°</Th><Th>Objet</Th><Th>Client</Th><Th>Date</Th><Th isNumeric>Montant</Th><Th>Statut</Th></Tr></Thead>
+              <Tbody>
+                {filteredDocs.map((d) => (
+                  <Tr key={d.id} cursor="pointer" _hover={{ bg: 'blackAlpha.50' }} onClick={() => openWizard({ doc: d, type: d.type })}>
+                    <Td><Badge colorScheme={d.type === 'INVOICE' ? 'purple' : 'blue'} mr={2}>{d.type === 'INVOICE' ? 'Facture' : 'Devis'}</Badge>{d.number}</Td>
+                    <Td maxW="280px"><Text noOfLines={1}>{d.title}</Text></Td>
+                    <Td>{d.destinataireSociete || d.destinataireName || '—'}{!d.clientId && <Tooltip label="Pas de fiche client : utilisez « Importer »"><Badge ml={2} colorScheme="orange">libre</Badge></Tooltip>}</Td>
+                    <Td>{fmtDate(d.date)}</Td>
+                    <Td isNumeric>{eur(d.amount)}</Td>
+                    <Td><Badge colorScheme={getStatusMeta(d).color} variant="subtle">{getStatusMeta(d).label}</Badge></Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          )}
         </CardBody>
       </Card>
+      <Text fontSize="xs" color="gray.500">Le suivi (statuts, paiements, envoi) reste disponible dans la gestion financière.</Text>
+    </VStack>
+  );
 
-      <HStack mb={4} wrap="wrap" spacing={3}>
-        <InputGroup maxW="320px">
-          <InputLeftElement pointerEvents="none"><FiSearch /></InputLeftElement>
-          <Input placeholder="Rechercher un client…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </InputGroup>
-        <Select maxW="180px" placeholder="Tous statuts" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+  const clientsSection = (
+    <VStack align="stretch" spacing={4}>
+      <HStack wrap="wrap" spacing={3}>
+        {searchBox('Rechercher un client…')}
+        <Select maxW="220px" bg={cardBg} placeholder="Tous portefeuilles" value={portfolioFilter} onChange={(e) => setPortfolioFilter(e.target.value)}>
+          <option value="__none__">Sans portefeuille</option>
+          {portfolios.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </Select>
+        <Select maxW="160px" bg={cardBg} placeholder="Tous statuts" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
           {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
-        <Select maxW="200px" placeholder="Tous types" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+        <Select maxW="180px" bg={cardBg} placeholder="Tous types" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
           {Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
+        <Tooltip label="Crée les fiches clients à partir des devis et factures existants (sans doublons)">
+          <Button leftIcon={<FiDownload />} variant="outline" onClick={importExisting}>Importer depuis les documents</Button>
+        </Tooltip>
+        <Button leftIcon={<FiPlus />} colorScheme="blue" onClick={() => { setEditingClient(null); clientModal.onOpen(); }}>Nouveau client</Button>
       </HStack>
-
-      <Card bg={cardBg}>
+      <Card bg={cardBg} variant="outline">
         <CardBody overflowX="auto">
           {loading ? <Spinner /> : filtered.length === 0 ? (
             <VStack py={8} spacing={2}>
@@ -453,24 +535,83 @@ export default function ClientsPortfolio() {
           )}
         </CardBody>
       </Card>
+    </VStack>
+  );
+
+  const portfoliosSection = (
+    <VStack align="stretch" spacing={4}>
+      <HStack>
+        <Button leftIcon={<FiPlus />} colorScheme="blue" onClick={() => { setEditingPortfolio(null); portfolioModal.onOpen(); }}>Nouveau portefeuille</Button>
+      </HStack>
+      <SimpleGrid columns={{ base: 1, md: 2, xl: 3 }} spacing={4}>
+        {portfolios.map((p) => {
+          const members = clients.filter((c) => c.portfolioId === p.id);
+          const outstanding = members.reduce((sum, c) => sum + c.stats.outstanding, 0);
+          return (
+            <Card key={p.id} bg={cardBg} variant="outline" borderTopWidth="4px" borderTopColor={`${p.color || 'blue'}.400`}>
+              <CardBody>
+                <HStack justify="space-between" align="start">
+                  <Box>
+                    <Heading size="sm">{p.name}</Heading>
+                    {p.ownerName && <Text fontSize="xs" color="gray.500">Responsable : {p.ownerName}</Text>}
+                  </Box>
+                  <HStack spacing={0}>
+                    <IconButton aria-label="Modifier" size="sm" variant="ghost" icon={<FiEdit2 />} onClick={() => { setEditingPortfolio(p); portfolioModal.onOpen(); }} />
+                    <IconButton aria-label="Supprimer" size="sm" variant="ghost" colorScheme="red" icon={<FiTrash2 />} onClick={() => removePortfolio(p)} />
+                  </HStack>
+                </HStack>
+                {p.description && <Text fontSize="sm" color="gray.600" mt={2}>{p.description}</Text>}
+                <HStack mt={3} spacing={4} fontSize="sm">
+                  <Text><strong>{members.length}</strong> client(s)</Text>
+                  <Text color={outstanding > 0 ? 'orange.500' : 'gray.500'}>{eur(outstanding)} en attente</Text>
+                </HStack>
+                <Button size="xs" variant="link" mt={3} onClick={() => { setPortfolioFilter(p.id); setSection('clients'); }}>Voir les clients</Button>
+              </CardBody>
+            </Card>
+          );
+        })}
+        {portfolios.length === 0 && !loading && <Text color="gray.500">Aucun portefeuille pour le moment.</Text>}
+      </SimpleGrid>
+    </VStack>
+  );
+
+  return (
+    <Flex minH="calc(100vh - 80px)" bg="gray.50" align="stretch">
+      <Box display={{ base: 'none', lg: 'block' }} w="280px" flexShrink={0} bg="gray.900" position="sticky" top={0} h="calc(100vh - 80px)">{nav}</Box>
+      <Drawer isOpen={navDrawer.isOpen} placement="left" onClose={navDrawer.onClose} size="xs">
+        <DrawerOverlay /><DrawerContent bg="gray.900"><DrawerBody p={0}>{nav}</DrawerBody></DrawerContent>
+      </Drawer>
+      <Box flex={1} minW={0}>
+        <Flex minH="72px" px={{ base: 4, md: 6 }} bg="white" borderBottomWidth="1px" borderColor="gray.200" align="center" gap={3}>
+          <IconButton display={{ base: 'inline-flex', lg: 'none' }} icon={<FiMenu />} aria-label="Ouvrir la navigation" variant="outline" color="rbe.600" borderColor="rbe.300" onClick={navDrawer.onOpen} />
+          <Box minW={0}>
+            <Text fontSize="xs" fontWeight="700" color="rbe.600" textTransform="uppercase">Clients & documents</Text>
+            <Heading size="md" noOfLines={1}>{current?.label}</Heading>
+          </Box>
+        </Flex>
+        <Box p={{ base: 4, md: 6 }} maxW="1440px">
+          {section === 'documents' ? documentsSection : section === 'clients' ? clientsSection : portfoliosSection}
+        </Box>
+      </Box>
 
       <ClientDetail
         client={selected}
         portfolios={portfolios}
         onClose={() => setSelected(null)}
         onEdit={(c) => { setEditingClient(c); clientModal.onOpen(); }}
-        onNewDocument={(c, type) => { setSelected(null); setWizard({ open: true, client: c, type }); }}
+        onNewDocument={(c, type) => { setSelected(null); openWizard({ client: c, type }); }}
       />
       <ClientModal isOpen={clientModal.isOpen} onClose={clientModal.onClose} client={editingClient} portfolios={portfolios} onSaved={load} />
-      <PortfolioModal isOpen={portfolioModal.isOpen} onClose={portfolioModal.onClose} portfolio={editingPortfolio} onSaved={load} />
+      <PortfolioModal isOpen={portfolioModal.isOpen} onClose={portfolioModal.onClose} portfolio={portfolioModal.isOpen ? editingPortfolio : null} onSaved={load} />
       <DevisWizard
         isOpen={wizard.open}
         onClose={() => setWizard((w) => ({ ...w, open: false }))}
         onSave={saveDocument}
         initialType={wizard.type}
         initialClient={wizard.client}
-        documents={[]}
+        editingDocument={wizard.doc}
+        documents={documents}
       />
-    </Container>
+    </Flex>
   );
 }

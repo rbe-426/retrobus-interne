@@ -1,1 +1,0 @@
-import{ao as a}from"./index-DhyqkW8C.js";const t="/api/team",n=async(e=!1)=>{const r=e?{public:"true"}:{};return await a.get(t,{params:r})},c=async e=>await a.post(t,e),o=async(e,r)=>await a.put(`${t}/${e}`,r),m=async e=>await a.delete(`${t}/${e}`),i=async e=>await a.post(`${t}/reorder`,{members:e});export{c,m as d,n as g,i as r,o as u};

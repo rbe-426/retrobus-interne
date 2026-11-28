@@ -2752,14 +2752,14 @@ const AdminFinance = () => {
                                 <Badge
                                   colorScheme={
                                     doc.type === 'INVOICE' ? 
-                                      {DRAFT:'gray',SENT:'blue',ACCEPTED:'cyan',PENDING_PAYMENT:'orange',PAID:'green',DEPOSIT_PAID:'yellow'}[doc.invoiceStatus||'gray'] :
-                                      {DRAFT:'gray',SENT:'blue',ACCEPTED:'green',REFUSED:'red',REEDITED:'orange'}[doc.quoteStatus||'gray']
+                                      {DRAFT:'gray',SENT:'blue',ACCEPTED:'cyan',PENDING_PAYMENT:'orange',PAID:'green',DEPOSIT_PAID:'yellow',ABANDONED:'gray'}[doc.invoiceStatus||'gray'] :
+                                      {DRAFT:'gray',SENT:'blue',ACCEPTED:'green',REFUSED:'red',REEDITED:'orange',DEPOSIT_PAID:'yellow',ABANDONED:'gray'}[doc.quoteStatus||'gray']
                                   }
                                   variant="subtle"
                                 >
                                   {doc.type === 'INVOICE' ? 
-                                    {DRAFT:'Brouillon',SENT:'Envoyé',ACCEPTED:'Accepté',PENDING_PAYMENT:'En attente',PAID:'✓ Payé',DEPOSIT_PAID:'Accompte'}[doc.invoiceStatus||'DRAFT'] :
-                                    {DRAFT:'Brouillon',SENT:'Envoyé',ACCEPTED:'✓ Accepté',REFUSED:'✗ Refusé',REEDITED:'Réédité'}[doc.quoteStatus||'DRAFT']
+                                    {DRAFT:'Brouillon',SENT:'Envoyé',ACCEPTED:'Accepté',PENDING_PAYMENT:'En attente',PAID:'✓ Payé',DEPOSIT_PAID:'Acompte payé',ABANDONED:'Abandonné'}[doc.invoiceStatus||'DRAFT'] :
+                                    {DRAFT:'Brouillon',SENT:'Envoyé',ACCEPTED:'✓ Accepté',REFUSED:'✗ Refusé',REEDITED:'Réédité',DEPOSIT_PAID:'Acompte payé',ABANDONED:'Abandonné'}[doc.quoteStatus||'DRAFT']
                                   }
                                 </Badge>
                               </Td>
@@ -2791,7 +2791,7 @@ const AdminFinance = () => {
                                           <MenuItemOption onClick={() => updateDocumentStatus(doc.id, 'ACCEPTED')}>Accepté</MenuItemOption>
                                           <MenuItemOption onClick={() => updateDocumentStatus(doc.id, 'PENDING_PAYMENT')}>En attente de paiement</MenuItemOption>
                                           <MenuItemOption onClick={() => updateDocumentStatus(doc.id, 'PAID')}>Payé</MenuItemOption>
-                                          <MenuItemOption onClick={() => updateDocumentStatus(doc.id, 'DEPOSIT_PAID')}>Accompte payé</MenuItemOption>
+                                          <MenuItemOption onClick={() => updateDocumentStatus(doc.id, 'DEPOSIT_PAID')}>Acompte payé</MenuItemOption>
                                         </>
                                       )}
                                     </MenuOptionGroup>
