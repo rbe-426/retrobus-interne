@@ -17,6 +17,7 @@ namespace IneoRbe.Planning
         public string Label { get; set; }
         public double Lat { get; set; }
         public double Lng { get; set; }
+        public int? Offset { get; set; }
     }
 
     public sealed class CourseRow
@@ -34,7 +35,7 @@ namespace IneoRbe.Planning
             var rows = new List<StopRow>();
             foreach (var stop in Json.List(line, key))
             {
-                rows.Add(new StopRow { City = Json.Str(stop, "city"), Label = Json.Str(stop, "label"), Lat = Json.Num(stop, "lat") ?? 0, Lng = Json.Num(stop, "lng") ?? 0 });
+                rows.Add(new StopRow { City = Json.Str(stop, "city"), Label = Json.Str(stop, "label"), Lat = Json.Num(stop, "lat") ?? 0, Lng = Json.Num(stop, "lng") ?? 0, Offset = Json.Num(stop, "offset") == null ? (int?)null : (int)Json.Num(stop, "offset").Value });
             }
             return rows;
         }
@@ -53,7 +54,12 @@ namespace IneoRbe.Planning
 
         public static List<object> StopsJson(IEnumerable<StopRow> stops)
         {
-            return stops.Select(s => (object)new Dictionary<string, object> { { "city", s.City ?? string.Empty }, { "label", s.Label }, { "lat", s.Lat }, { "lng", s.Lng } }).ToList();
+            return stops.Select(s =>
+            {
+                var item = new Dictionary<string, object> { { "city", s.City ?? string.Empty }, { "label", s.Label }, { "lat", s.Lat }, { "lng", s.Lng } };
+                if (s.Offset.HasValue) item["offset"] = s.Offset.Value;
+                return (object)item;
+            }).ToList();
         }
 
         public static List<object> PathJson(IEnumerable<Point> path)
@@ -191,6 +197,7 @@ namespace IneoRbe.Planning
             var tools = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             tools.Children.Add(Ui.Button("Chercher un lieu…", (s, e) => SearchPlace()));
             if (_others != null && _others.Count > 0) tools.Children.Add(Ui.Button("Correspondances…", (s, e) => ReviewMerges()));
+            tools.Children.Add(Ui.Button("Fiche horaire (PDF)…", (s, e) => ImportTimetable()));
             tools.Children.Add(Ui.Button("Supprimer l'arrêt", (s, e) => RemoveSelected()));
             tools.Children.Add(Ui.Button("▲", (s, e) => Move(-1)));
             tools.Children.Add(Ui.Button("▼", (s, e) => Move(1)));
@@ -257,6 +264,7 @@ namespace IneoRbe.Planning
             _grid.Columns.Add(new DataGridTextColumn { Header = "Arrêt", Binding = new Binding("Label"), Width = 140 });
             _grid.Columns.Add(new DataGridTextColumn { Header = "Latitude", Binding = new Binding("Lat") { ConverterCulture = CultureInfo.InvariantCulture, StringFormat = "0.000000" }, Width = 90 });
             _grid.Columns.Add(new DataGridTextColumn { Header = "Longitude", Binding = new Binding("Lng") { ConverterCulture = CultureInfo.InvariantCulture, StringFormat = "0.000000" }, Width = 90 });
+            _grid.Columns.Add(new DataGridTextColumn { Header = "+ min", Binding = new Binding("Offset"), Width = 55 });
         }
 
         private void UpdateHint()
@@ -397,6 +405,31 @@ namespace IneoRbe.Planning
         }
 
         // Remplace le tracé libre par le tracé routier calculé (modifiable ensuite point par point).
+        // Fiche horaire PDF : le serveur lit la grille et renvoie le décalage (minutes) de chaque arrêt depuis le départ.
+        private void ImportTimetable()
+        {
+            if (_stops.Count < 2) { Ui.Error("Ajoutez au moins 2 arrêts avant d'importer une fiche horaire."); return; }
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Fiche horaire PDF|*.pdf", Title = "Fiche horaire" };
+            if (dialog.ShowDialog(this) != true) return;
+            string pdf;
+            try { pdf = Convert.ToBase64String(System.IO.File.ReadAllBytes(dialog.FileName)); }
+            catch (Exception ex) { Ui.Error("Lecture du fichier impossible : " + ex.Message); return; }
+            var body = new Dictionary<string, object> { { "pdf", pdf }, { "stops", _stops.Select(s => (object)new Dictionary<string, object> { { "city", s.City ?? string.Empty }, { "label", s.Label } }).ToList() } };
+            _routeStatus.Text = "Lecture de la fiche horaire…";
+            Ui.Run(Dispatcher, () => Api.Send("POST", "/ineo/timetable-import", body), result =>
+            {
+                var offsets = Json.Arr(Json.Get(result, "offsets"));
+                for (var i = 0; i < _stops.Count && i < offsets.Count; i++) _stops[i].Offset = offsets[i] is double ? (int?)(int)(double)offsets[i] : null;
+                _grid.Items.Refresh();
+                var departures = Json.Get(result, "departures") as Dictionary<string, object>;
+                var summary = new List<string>();
+                if (departures != null) foreach (var pair in departures) { var list = Json.Arr(pair.Value); if (list.Count > 0) summary.Add(pair.Key + " : " + list.Count + " départs, de " + list[0] + " à " + list[list.Count - 1]); }
+                _routeStatus.Text = "Fiche horaire importée : " + (int)(Json.Num(result, "matched") ?? 0) + "/" + _stops.Count + " arrêts reconnus.";
+                System.Windows.MessageBox.Show(this, "Fiche horaire importée : " + (int)(Json.Num(result, "matched") ?? 0) + " arrêt(s) reconnu(s) sur " + _stops.Count + ".\n\n" + string.Join("\n", summary.ToArray())
+                    + "\n\nLes heures de passage seront calculées à partir de l'heure de départ de chaque course. Validez l'itinéraire pour enregistrer.", "Fiche horaire", MessageBoxButton.OK, MessageBoxImage.Information);
+            }, error => { _routeStatus.Text = string.Empty; Ui.Error(error); });
+        }
+
         private void FreezeRoad()
         {
             if (_road.Count < 2 || StopsSignature() != _roadSignature) { Ui.Error("Attendez la fin du calcul de l'itinéraire routier."); return; }
