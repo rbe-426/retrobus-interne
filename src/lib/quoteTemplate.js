@@ -343,13 +343,13 @@ export const renderTemplate = (template = {}, doc = {}) => {
   const resolvedLogo = logoSrc(template?.logoBig || template?.logoSmall || DEFAULT_RBE_LOGO);
 
   const logoImgHtml = resolvedLogo
-    ? `<img src="${escapeHtml(resolvedLogo)}" alt="Logo Association Rétro Bus Essonne" style="display:block;max-width:100%;width:auto;height:auto;max-height:64px;object-fit:contain;box-sizing:border-box;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><div style="display:none;font-size:18px;font-weight:800;color:#0f172a;">RétroBus Essonne</div>`
+    ? `<img src="${escapeHtml(resolvedLogo)}" alt="Logo Association Rétro Bus Essonne" style="display:block;max-width:100%;width:auto;height:auto;max-height:44px;object-fit:contain;box-sizing:border-box;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><div style="display:none;font-size:18px;font-weight:800;color:#0f172a;">RétroBus Essonne</div>`
     : `<div style="font-size:18px;font-weight:800;color:#0f172a;">RétroBus Essonne</div><div style="color:#64748b;font-size:11px;">« Parce que collectionner devient un sixième sens ! »</div>`;
 
   const data = {
     ...buildTemplateData(doc),
     LOGO_DROITE: rightLogoDataUrl
-      ? `<img src="${rightLogoDataUrl}" alt="" style="display:block;margin-left:auto;margin-bottom:6px;max-width:100%;max-height:56px;width:auto;height:auto;object-fit:contain;box-sizing:border-box;" />`
+      ? `<img src="${rightLogoDataUrl}" alt="" style="display:block;margin-left:auto;margin-bottom:6px;max-width:100%;max-height:36px;width:auto;height:auto;object-fit:contain;box-sizing:border-box;" />`
       : '',
     LOGO_IMG: logoImgHtml,
     BANDE_ENTETE: logoImgHtml,
