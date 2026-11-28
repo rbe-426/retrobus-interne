@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -158,6 +158,13 @@ namespace IneoRbe.Planning
         private readonly TextBlock _hint = Ui.Text(string.Empty, 11, false, Ui.Muted);
         private readonly Brush _color;
         private bool _fitted;
+        private readonly TextBlock _routeStatus = Ui.Text(string.Empty, 11, true, Ui.Muted);
+        private readonly ListBox _suggestionList = new ListBox { Height = 110, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+        private readonly List<Dictionary<string, object>> _suggestions = new List<Dictionary<string, object>>();
+        private readonly System.Windows.Threading.DispatcherTimer _routeTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        private List<Point> _road = new List<Point>();
+        private string _roadSignature = string.Empty;
+        private string _requestedSignature = string.Empty;
 
         public List<StopRow> Stops { get { return _stops.ToList(); } }
         public List<Point> Path { get { return new List<Point>(_path); } }
@@ -200,6 +207,7 @@ namespace IneoRbe.Planning
             modes.Children.Add(_modePath);
             modes.Children.Add(Ui.Button("Annuler le dernier point", (s, e) => UndoPath()));
             modes.Children.Add(Ui.Button("Effacer le tracé", (s, e) => { _path.Clear(); _segments.Clear(); Refresh(); }));
+            modes.Children.Add(Ui.Button("Figer le tracé sur la route", (s, e) => FreezeRoad()));
             if (_others != null && _others.Count > 0)
             {
                 _othersMode.Items.Add("Autres lignes : affichage normal");
@@ -214,6 +222,11 @@ namespace IneoRbe.Planning
             DockPanel.SetDock(_hint, Dock.Bottom);
             _hint.Margin = new Thickness(0, 6, 0, 0);
             right.Children.Add(_hint);
+            DockPanel.SetDock(_suggestionList, Dock.Bottom);
+            right.Children.Add(_suggestionList);
+            DockPanel.SetDock(_routeStatus, Dock.Bottom);
+            _routeStatus.Margin = new Thickness(0, 6, 0, 0);
+            right.Children.Add(_routeStatus);
             right.Children.Add(_map);
             Grid.SetRow(right, 0); Grid.SetColumn(right, 2);
             root.Children.Add(right);
@@ -226,6 +239,9 @@ namespace IneoRbe.Planning
             Content = root;
 
             _map.MapClicked += OnMapClicked;
+            _routeTimer.Tick += (s, e) => { _routeTimer.Stop(); RequestRoad(); };
+            _grid.SelectionChanged += (s, e) => Refresh();
+            _suggestionList.MouseDoubleClick += (s, e) => ApplySuggestion(_suggestionList.SelectedIndex);
             _grid.CellEditEnding += (s, e) => Dispatcher.BeginInvoke(new Action(Refresh));
             _modeStops.Checked += (s, e) => UpdateHint();
             _modePath.Checked += (s, e) => UpdateHint();
@@ -247,7 +263,7 @@ namespace IneoRbe.Planning
         {
             _hint.Text = _modeStops.IsChecked == true
                 ? "Chaque clic ajoute un arrêt en bas du tableau. Renommez la ville et l'arrêt dans le tableau. Molette = zoom, glisser = déplacer."
-                : "Chaque clic ajoute un point du tracé, relié en ligne droite au précédent : multipliez les points dans les courbes. Le tracé est libre (sites propres, voies privées) et n'empêche pas la détection du véhicule sur l'itinéraire. Sans tracé, la carte relie simplement les arrêts.";
+                : "Chaque clic ajoute un point du tracé, relié en ligne droite au précédent : multipliez les points dans les courbes. Le tracé est libre (sites propres, voies privées) et n'empêche pas la détection du véhicule sur l'itinéraire. Sans tracé, la carte suit la route en bus entre les arrêts (calcul serveur) et propose des optimisations.";
         }
 
         private void Fit()
@@ -282,12 +298,113 @@ namespace IneoRbe.Planning
             {
                 var shared = _others == null ? new List<string>() : _others.Where(o => o.Rows.Any(r => SamePlace(r, stop))).Select(o => o.Name).Distinct().ToList();
                 var label = number + ". " + stop.Label + (shared.Count > 0 ? "  ⇄ " + string.Join(", ", shared.ToArray()) : string.Empty);
+                if (ReferenceEquals(stop, _grid.SelectedItem)) _map.Markers.Add(new MapMarker { Lat = stop.Lat, Lng = stop.Lng, Color = Brushes.Orange, Size = 34, Opacity = 0.6 });
                 _map.Markers.Add(new MapMarker { Lat = stop.Lat, Lng = stop.Lng, Label = label, Color = _color, Size = shared.Count > 0 ? 20 : 14 });
                 number++;
             }
-            var points = _path.Count >= 2 ? _path : _stops.Select(s => new Point(s.Lat, s.Lng)).ToList();
+            var signature = StopsSignature();
+            var roadFresh = _road.Count >= 2 && signature == _roadSignature;
+            var points = _path.Count >= 2 ? _path : (roadFresh ? _road : _stops.Select(s => new Point(s.Lat, s.Lng)).ToList());
             if (points.Count >= 2) _map.Lines.Add(new MapLine { LatLng = new List<Point>(points), Color = _color });
             _map.Render();
+            if (signature != _requestedSignature)
+            {
+                _requestedSignature = signature;
+                _routeTimer.Stop();
+                if (_stops.Count >= 2) { _routeStatus.Text = "Calcul de l'itinéraire bus…"; _routeTimer.Start(); }
+                else { _routeStatus.Text = string.Empty; _road = new List<Point>(); _suggestions.Clear(); _suggestionList.Items.Clear(); _suggestionList.Visibility = Visibility.Collapsed; }
+            }
+        }
+
+        private string StopsSignature()
+        {
+            return string.Join(";", _stops.Select(s => Coord(new Point(s.Lat, s.Lng))).ToArray());
+        }
+
+        // Itinéraire routier bus (voies de transport urbain, sens interdits, restrictions) calculé par le serveur ; la carte ne relie plus les arrêts à vol d'oiseau.
+        private void RequestRoad()
+        {
+            if (_stops.Count < 2) return;
+            var signature = StopsSignature();
+            var points = _stops.Select(s => (object)new Dictionary<string, object> { { "lat", s.Lat }, { "lng", s.Lng }, { "label", s.Label ?? string.Empty } }).ToList();
+            var body = new Dictionary<string, object> { { "points", points } };
+            Ui.Run(Dispatcher, () => Api.Send("POST", "/ineo/bus-route", body), result =>
+            {
+                if (signature != StopsSignature()) return;
+                var road = new List<Point>();
+                foreach (var item in Json.List(result, "path"))
+                {
+                    var pair = Json.Arr(item);
+                    if (pair.Count < 2) continue;
+                    road.Add(new Point(Convert.ToDouble(pair[0], CultureInfo.InvariantCulture), Convert.ToDouble(pair[1], CultureInfo.InvariantCulture)));
+                }
+                _road = road;
+                _roadSignature = signature;
+                var engine = Json.Str(result, "engine");
+                var km = Json.Num(result, "totalKm") ?? 0;
+                var minutes = Json.Num(result, "totalMinutes") ?? 0;
+                var failed = Json.List(result, "failedLegs").Count;
+                var heavy = Json.Num(result, "heavyConflicts") ?? 0;
+                var text = engine == "bus" ? "Itinéraire bus sur route" : engine == "car" ? "Itinéraire routier (voitures, profil bus indisponible)" : "Vol d'oiseau (aucun moteur routier joignable)";
+                text += " : " + km.ToString("0.0", CultureInfo.CurrentCulture) + " km, " + minutes.ToString("0", CultureInfo.CurrentCulture) + " min";
+                if (failed > 0) text += " — " + failed + " tronçon(s) impossible(s) en bus";
+                if (heavy > 0) text += " — " + heavy + " passage(s) interdit(s) aux poids lourds évité(s)/signalé(s)";
+                _routeStatus.Text = text;
+                _routeStatus.Foreground = failed > 0 || engine == "straight" ? Brushes.Firebrick : Ui.Muted;
+                _suggestions.Clear();
+                _suggestionList.Items.Clear();
+                foreach (var item in Json.List(result, "suggestions"))
+                {
+                    var suggestion = Json.Obj(item);
+                    if (suggestion == null) continue;
+                    _suggestions.Add(suggestion);
+                    var action = Json.Str(suggestion, "action.label");
+                    _suggestionList.Items.Add(Json.Str(suggestion, "message") + (string.IsNullOrEmpty(action) ? string.Empty : "  → double-clic : " + action));
+                }
+                _suggestionList.Visibility = _suggestions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                Refresh();
+            }, error => { _routeStatus.Text = "Itinéraire routier indisponible : " + error; _routeStatus.Foreground = Brushes.Firebrick; });
+        }
+
+        private void ApplySuggestion(int index)
+        {
+            if (index < 0 || index >= _suggestions.Count) return;
+            var suggestion = _suggestions[index];
+            var type = Json.Str(suggestion, "action.type");
+            var target = (int)(Json.Num(suggestion, "action.index") ?? -1);
+            if (type == "snap" && target >= 0 && target < _stops.Count)
+            {
+                var old = _stops[target];
+                _stops[target] = new StopRow { City = old.City, Label = old.Label, Lat = Math.Round(Json.Num(suggestion, "action.lat") ?? old.Lat, 6), Lng = Math.Round(Json.Num(suggestion, "action.lng") ?? old.Lng, 6) };
+            }
+            else if (type == "remove" && target >= 0 && target < _stops.Count)
+            {
+                _stops.RemoveAt(target);
+            }
+            else if (type == "reorder")
+            {
+                var order = Json.List(suggestion, "action.order").Select(o => Convert.ToInt32(o, CultureInfo.InvariantCulture)).ToList();
+                if (order.Count != _stops.Count || order.Any(o => o < 0 || o >= _stops.Count)) return;
+                var copy = _stops.ToList();
+                _stops.Clear();
+                foreach (var i in order) _stops.Add(copy[i]);
+            }
+            else return;
+            _suggestions.Clear();
+            _suggestionList.Items.Clear();
+            _suggestionList.Visibility = Visibility.Collapsed;
+            Refresh();
+        }
+
+        // Remplace le tracé libre par le tracé routier calculé (modifiable ensuite point par point).
+        private void FreezeRoad()
+        {
+            if (_road.Count < 2 || StopsSignature() != _roadSignature) { Ui.Error("Attendez la fin du calcul de l'itinéraire routier."); return; }
+            if (_path.Count > 0 && !Ui.Confirm("Remplacer le tracé actuel par l'itinéraire routier ?")) return;
+            _path.Clear();
+            _segments.Clear();
+            AddPathPoints(_road);
+            Refresh();
         }
 
         // Tailles des segments ajoutés au tracé (un clic simple = 1 point, un maj+clic = tout le trajet routier) pour l'annulation.
