@@ -17,7 +17,7 @@ export const TEMPLATE_PLACEHOLDERS = [
   'DEVIS_LINES_TR', 'TOTAL_BRUT', 'REMISE', 'TOTAL_HT', 'TVA', 'TAUX_TVA',
   'MONTANT', 'PRIX_NET', 'ACOMPTE', 'CONDITION_ACOMPTE', 'RESTE_A_PAYER',
   'REFERENCE_DEVIS', 'NOTES', 'CONDITIONS_PAIEMENT', 'LIBELLE_NET', 'TITRE_CONDITIONS', 'BLOC_TOTAUX',
-  'LOGO_IMG', 'BANDE_ENTETE', 'LOGO_BIG', 'LOGO_SMALL', 'LOGO_DROITE'
+  'LOGO_IMG', 'BANDE_ENTETE', 'LOGO_BIG', 'LOGO_SMALL', 'LOGO_DROITE', 'RIB_ASSO'
 ];
 
 export const DEFAULT_TEMPLATE_ID = '__default__';
@@ -33,7 +33,7 @@ export const DEFAULT_TEMPLATE = {
   isBuiltIn: true,
   htmlContent: `<style>
 @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap');
-.rbe{background:#ffffff;font-family:'Montserrat',Inter,Arial,Helvetica,sans-serif;color:#1e293b;font-size:12.5px;max-width:800px;margin:0 auto;padding:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.rbe{background:#ffffff;font-family:'Montserrat',Inter,Arial,Helvetica,sans-serif;color:#1e293b;font-size:12.5px;max-width:800px;margin:0 auto;padding:0 4px 4px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 .rbe table{border-collapse:collapse;width:100%;}
 .rbe tr,.rbe .box,.rbe .bloc-break{break-inside:avoid;page-break-inside:avoid;}
 .rbe .muted{color:#64748b;font-size:11px;}
@@ -45,16 +45,16 @@ export const DEFAULT_TEMPLATE = {
 <div class="rbe">
   <table style="border-bottom:1px solid #f1f5f9;">
     <tr>
-      <td style="padding-bottom:14px;vertical-align:middle;text-align:left;width:45%;">
+      <td style="padding:0 0 2px 14px;vertical-align:middle;text-align:left;width:45%;">
         {{LOGO_IMG}}
       </td>
-      <td style="padding-bottom:14px;text-align:right;vertical-align:middle;width:55%;">
+      <td style="padding:0 0 2px 0;text-align:right;vertical-align:middle;width:55%;">
         {{LOGO_DROITE}}
       </td>
     </tr>
   </table>
 
-  <table class="bloc-break" style="margin:14px 0;border-collapse:separate;border-spacing:12px 0;width:calc(100% + 24px);margin-left:-12px;">
+  <table class="bloc-break" style="margin:8px 0 14px;border-collapse:separate;border-spacing:12px 0;width:calc(100% + 24px);margin-left:-12px;">
     <tr>
       <td class="box" style="width:50%;background:#f8fafc;border:1px solid #e2e8f0;">
         <div class="lbl" style="color:#94a3b8;">Émetteur</div>
@@ -123,6 +123,7 @@ export const DEFAULT_TEMPLATE = {
     {{CONDITION_ACOMPTE}}
     <div style="white-space:pre-line;margin-top:4px;">{{NOTES}}</div>
     <div style="margin-top:3px;">{{CONDITIONS_PAIEMENT}}</div>
+    {{RIB_ASSO}}
   </div>
 
   <table class="bloc-break" style="border-collapse:separate;border-spacing:12px 0;width:calc(100% + 24px);margin-left:-12px;">
@@ -276,6 +277,7 @@ export const buildTemplateData = (doc = {}) => {
   const totals = computeTotals(doc.pricing);
   const isInvoice = doc.type === 'INVOICE';
   const hasDeposit = totals.deposit > 0;
+  const terms = doc.paymentTerms || '30';
   const vehicle = doc.pricing?.vehicle;
   const trip = doc.pricing?.trip;
   const lines = doc.pricing?.lines || [];
@@ -324,18 +326,24 @@ export const buildTemplateData = (doc = {}) => {
          <tr style="font-size:15px;font-weight:900;color:#0f172a;"><td>Reste net à payer :</td><td style="text-align:right;color:#e11d48;">${escapeHtml(formatEUR(totals.remaining))}</td></tr>`
       : `<tr style="font-size:15px;font-weight:900;color:#0f172a;"><td>Net à payer :</td><td style="text-align:right;color:#e11d48;">${escapeHtml(formatEUR(totals.total))}</td></tr>`,
     CONDITION_ACOMPTE: isInvoice
-      ? (totals.deposit > 0 ? `Un acompte de ${formatEUR(totals.deposit)} a déjà été réglé et est déduit du total ci-dessus.` : '')
-      : `${totals.deposit > 0
-        ? `En cas de validation, un acompte de ${totals.total ? Math.round((totals.deposit / totals.total) * 100) : 0} % (soit ${formatEUR(totals.deposit)}) devra être versé par virement bancaire pour sécuriser l'opération. `
-        : ''}Le RIB de l'association sera transmis après retour du présent document signé, précédé de la mention manuscrite « Bon pour accord ».`,
+      ? (totals.deposit > 0
+        ? `Un acompte de ${formatEUR(totals.deposit)} a déjà été réglé et est déduit du total ci-dessus : il reste ${formatEUR(totals.remaining)} à régler.`
+        : '')
+      : (totals.deposit > 0
+        ? `En cas de validation, un acompte de ${totals.total ? Math.round((totals.deposit / totals.total) * 100) : 0} % (soit ${formatEUR(totals.deposit)}) devra être versé par virement bancaire au plus tard 15 jours avant l'évènement. Après l'évènement, le client dispose de ${terms} jours pour régler le solde ; une facture, acompte déduit, lui sera alors adressée. `
+        : `Après l'évènement, le client dispose de ${terms} jours pour régler la facture. `)
+        + 'Le présent document doit être retourné signé, précédé de la mention manuscrite « Bon pour accord ».',
     REFERENCE_DEVIS: doc.sourceQuoteNumber ? `Réf. devis ${doc.sourceQuoteNumber}` : '',
     NOTES: doc.notes || '',
-    CONDITIONS_PAIEMENT: doc.paymentTerms ? `Paiement à ${doc.paymentTerms} jours.` : '',
+    CONDITIONS_PAIEMENT: isInvoice
+      ? `Règlement par virement bancaire sous ${terms} jours à compter de la date de la facture.`
+      : `Paiement à ${terms} jours : facture finale.`,
+    RIB_ASSO: `<div style="margin-top:8px;padding-top:6px;border-top:1px solid #fde68a;line-height:1.6;"><strong>Mode de paiement accepté :</strong> virement bancaire<br/>À l'ordre de : ASSOCIATION RETROBUS ESSONNE<br/>IBAN : FR76 3000 4008 4100 0104 7286 933<br/>BIC : BNPAFRPPXXX<br/>Agence de domiciliation : BNP PARIBAS CORBEIL-ESSONNES</div>`,
     DEVIS_LINES_TR: rows
   };
 };
 
-const RAW_HTML_KEYS = new Set(['DEVIS_LINES_TR', 'BLOC_TOTAUX', 'BANDE_ENTETE', 'LOGO_IMG', 'LOGO_DROITE']);
+const RAW_HTML_KEYS = new Set(['DEVIS_LINES_TR', 'BLOC_TOTAUX', 'BANDE_ENTETE', 'LOGO_IMG', 'LOGO_DROITE', 'RIB_ASSO']);
 
 /** Rend le HTML interne du document (sans <html>/<body>) avec logo ancré en haut à gauche. */
 export const renderTemplate = (template = {}, doc = {}) => {
@@ -349,7 +357,7 @@ export const renderTemplate = (template = {}, doc = {}) => {
   const data = {
     ...buildTemplateData(doc),
     LOGO_DROITE: rightLogoDataUrl
-      ? `<img src="${rightLogoDataUrl}" alt="" style="display:block;margin-left:auto;margin-bottom:6px;max-width:100%;max-height:36px;width:auto;height:auto;object-fit:contain;box-sizing:border-box;" />`
+      ? `<img src="${rightLogoDataUrl}" alt="" style="display:block;margin-left:auto;margin-bottom:0;max-width:100%;max-height:72px;width:auto;height:auto;object-fit:contain;box-sizing:border-box;" />`
       : '',
     LOGO_IMG: logoImgHtml,
     BANDE_ENTETE: logoImgHtml,
