@@ -201,6 +201,7 @@ namespace IneoRbe.Desktop.Services
 
         private static string CityOf(ConsoleStop stop)
         {
+            if (!string.IsNullOrEmpty(stop.City)) return stop.City.Trim();
             var label = stop.Label ?? string.Empty;
             var cut = label.IndexOf(" – ", StringComparison.Ordinal);
             return cut >= 0 ? label.Substring(0, cut).Trim() : string.Empty;
@@ -222,6 +223,7 @@ namespace IneoRbe.Desktop.Services
         {
             Dispatch(() =>
             {
+                _lastRoute = route;
                 if (route == null) { _routeKey = null; return; }
                 var norm = _config.Norms != null ? _config.Norms.Tts : null;
                 var texts = norm != null && norm.Texts != null ? norm.Texts : new TtsTexts();
@@ -308,11 +310,38 @@ namespace IneoRbe.Desktop.Services
         private const string TtsPrefix = "tts:";
 
         // Un fichier son prime ; sans fichier, le texte est lu par la voix embarquée.
-        private static string QueueItemOf(Announcement announcement)
+        private string QueueItemOf(Announcement announcement)
         {
             return string.IsNullOrEmpty(announcement.SoundFile)
-                ? TtsPrefix + announcement.Text
+                ? TtsPrefix + ExpandText(announcement)
                 : SaeivStore.ResolvePath(SaeivStore.SoundsFolder, announcement.SoundFile);
+        }
+
+        private ActiveRoute _lastRoute;
+
+        // Variables {ligne} {destination} {arret} {ville} d'une annonce : l'arrêt du service en cours le plus proche du point de l'annonce
+        // (ou le prochain arrêt), avec sa prononciation personnalisée. Sans service en cours, elles sont retirées plutôt que lues telles quelles.
+        private string ExpandText(Announcement announcement)
+        {
+            var text = announcement.Text ?? string.Empty;
+            if (text.IndexOf('{') < 0) return text;
+            var route = _lastRoute;
+            ConsoleStop stop = null;
+            if (route != null && route.Stops != null && route.Stops.Count > 0)
+            {
+                if (announcement.Latitude != 0 || announcement.Longitude != 0)
+                {
+                    var best = double.MaxValue;
+                    foreach (var candidate in route.Stops)
+                    {
+                        var d = DistanceMeters(announcement.Latitude, announcement.Longitude, candidate.Lat, candidate.Lng);
+                        if (d < best) { best = d; stop = candidate; }
+                    }
+                }
+                if (stop == null) stop = route.Stops[Math.Max(0, Math.Min(_routeNext, route.Stops.Count - 1))];
+            }
+            return TtsEngine.Fill(text, route == null ? string.Empty : route.Line, route == null ? string.Empty : route.Destination,
+                stop == null ? string.Empty : PlaceOf(stop), string.Empty, stop == null ? string.Empty : CityOf(stop)).Trim();
         }
 
         public void SpeakTest(string text)
