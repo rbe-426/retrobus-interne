@@ -117,11 +117,10 @@ namespace IneoRbe.Desktop.Services
             try
             {
                 uint speed;
-                if (attributes.SpeedGet(out speed) == 0 && speed > 0)
-                {
-                    var wanted = (uint)Math.Max(1.0, speed * Math.Max(50, Math.Min(150, ratePercent)) / 100.0);
-                    attributes.SpeedSet(wanted);
-                }
+                var factor = Math.Max(50, Math.Min(150, ratePercent)) / 100.0;
+                // Sans vitesse de base lisible, on part de 150 mots/minute (vitesse normale d'Infovox) pour que le réglage soit quand même appliqué.
+                if (attributes.SpeedGet(out speed) != 0 || speed == 0) speed = 150;
+                attributes.SpeedSet((uint)Math.Max(1.0, speed * factor));
                 var level = (uint)(0xFFFF * Math.Max(0, Math.Min(100, volumePercent)) / 100.0);
                 attributes.VolumeSet((level << 16) | level);
             }

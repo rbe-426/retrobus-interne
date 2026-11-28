@@ -238,7 +238,12 @@ namespace IneoRbe.Desktop.Services
                 if (!_routeIntro)
                 {
                     _routeIntro = true;
-                    Speak(TtsEngine.Fill(texts.Line, route.Line, route.Destination, string.Empty, string.Empty, route.Destination));
+                    // Destination = terminus lu comme « ville arrêt » (prononciation personnalisée comprise).
+                    var last = stops[stops.Count - 1];
+                    var city = CityOf(last);
+                    var place = PlaceOf(last);
+                    var destination = string.IsNullOrEmpty(city) ? place : city + " " + place;
+                    Speak(TtsEngine.Fill(texts.Line, route.Line, string.IsNullOrWhiteSpace(destination) ? route.Destination : destination, place, string.Empty, city));
                 }
                 var reached = -1;
                 for (var i = _routeNext; i < stops.Count; i++)

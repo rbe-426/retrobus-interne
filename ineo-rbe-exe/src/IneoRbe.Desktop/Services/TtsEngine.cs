@@ -303,12 +303,17 @@ namespace IneoRbe.Desktop.Services
         // {ville} : ville de l'arrêt annoncé (ou du terminus).
         public static string Fill(string template, string line, string destination, string stop, string correspondences, string city)
         {
-            return (template ?? string.Empty)
-                .Replace("{ville}", city ?? string.Empty)
-                .Replace("{ligne}", line ?? string.Empty)
-                .Replace("{destination}", destination ?? string.Empty)
-                .Replace("{arret}", stop ?? string.Empty)
-                .Replace("{correspondances}", correspondences ?? string.Empty);
+            var values = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "ville", city }, { "ligne", line }, { "destination", destination }, { "terminus", destination },
+                { "arret", stop }, { "arrêt", stop }, { "correspondances", correspondences }, { "correspondance", correspondences },
+            };
+            // Tolère la casse, les espaces et les doubles accolades ({VILLE}, { arret }, {{ligne}}).
+            return System.Text.RegularExpressions.Regex.Replace(template ?? string.Empty, @"\{+\s*([A-Za-zéÉ]+)\s*\}+", match =>
+            {
+                string value;
+                return values.TryGetValue(match.Groups[1].Value, out value) ? (value ?? string.Empty) : match.Value;
+            });
         }
     }
 }
