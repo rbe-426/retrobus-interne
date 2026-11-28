@@ -297,7 +297,14 @@ namespace IneoRbe.Desktop.Services
         // Remplace {ligne} {destination} {arret} {correspondances} dans un texte de norme.
         public static string Fill(string template, string line, string destination, string stop, string correspondences)
         {
+            return Fill(template, line, destination, stop, correspondences, null);
+        }
+
+        // {ville} : ville de l'arrêt annoncé (ou du terminus).
+        public static string Fill(string template, string line, string destination, string stop, string correspondences, string city)
+        {
             return (template ?? string.Empty)
+                .Replace("{ville}", city ?? string.Empty)
                 .Replace("{ligne}", line ?? string.Empty)
                 .Replace("{destination}", destination ?? string.Empty)
                 .Replace("{arret}", stop ?? string.Empty)

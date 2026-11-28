@@ -199,6 +199,13 @@ namespace IneoRbe.Desktop.Services
         private int _routeNext;
         private bool _routeIntro;
 
+        private static string CityOf(ConsoleStop stop)
+        {
+            var label = stop.Label ?? string.Empty;
+            var cut = label.IndexOf(" – ", StringComparison.Ordinal);
+            return cut >= 0 ? label.Substring(0, cut).Trim() : string.Empty;
+        }
+
         private static string PlaceOf(ConsoleStop stop)
         {
             var label = stop.Label ?? string.Empty;
@@ -213,6 +220,7 @@ namespace IneoRbe.Desktop.Services
             Dispatch(() =>
             {
                 if (route == null) { _routeKey = null; return; }
+                if (_routeKey != route.Key) SetStatus("Service en cours : " + route.Line + " vers " + route.Destination + " (" + route.Stops.Count + " arrêts).");
                 var norm = _config.Norms != null ? _config.Norms.Tts : null;
                 var texts = norm != null && norm.Texts != null ? norm.Texts : new TtsTexts();
                 if (route.Key != _routeKey) { _routeKey = route.Key; _routeNext = route.StartIndex; _routeIntro = false; }
@@ -221,17 +229,17 @@ namespace IneoRbe.Desktop.Services
                 if (!_routeIntro)
                 {
                     _routeIntro = true;
-                    Speak(TtsEngine.Fill(texts.Line, route.Line, route.Destination, string.Empty, string.Empty));
+                    Speak(TtsEngine.Fill(texts.Line, route.Line, route.Destination, string.Empty, string.Empty, route.Destination));
                     if (DistanceMeters(latitude, longitude, stops[_routeNext].Lat, stops[_routeNext].Lng) > ArriveMeters)
-                        Speak(TtsEngine.Fill(texts.NextStop, route.Line, route.Destination, PlaceOf(stops[_routeNext]), string.Empty));
+                        Speak(TtsEngine.Fill(texts.NextStop, route.Line, route.Destination, PlaceOf(stops[_routeNext]), string.Empty, CityOf(stops[_routeNext])));
                 }
                 var reached = -1;
                 for (var i = _routeNext; i < stops.Count; i++)
                     if (DistanceMeters(latitude, longitude, stops[i].Lat, stops[i].Lng) <= ArriveMeters) reached = i;
                 if (reached < 0) return;
                 _routeNext = reached + 1;
-                if (_routeNext >= stops.Count) Speak(TtsEngine.Fill(texts.Terminus, route.Line, route.Destination, PlaceOf(stops[reached]), string.Empty));
-                else Speak(TtsEngine.Fill(texts.NextStop, route.Line, route.Destination, PlaceOf(stops[_routeNext]), string.Empty));
+                if (_routeNext >= stops.Count) Speak(TtsEngine.Fill(texts.Terminus, route.Line, route.Destination, PlaceOf(stops[reached]), string.Empty, CityOf(stops[reached])));
+                else Speak(TtsEngine.Fill(texts.NextStop, route.Line, route.Destination, PlaceOf(stops[_routeNext]), string.Empty, CityOf(stops[_routeNext])));
             });
         }
 

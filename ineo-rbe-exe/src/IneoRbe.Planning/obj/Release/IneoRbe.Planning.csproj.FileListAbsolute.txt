@@ -1,4 +1,3 @@
-c:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe.Planning.g.resources
 C:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\bin\Release\IneoRbe.Planning.exe.config
 C:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\bin\Release\IneoRbe.Planning.exe
 C:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\bin\Release\IneoRbe.Planning.pdb
@@ -11,3 +10,7 @@ C:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\In
 C:\Temp\chk\IneoRbe.Planning.exe.config
 C:\Temp\chk\IneoRbe.Planning.exe
 C:\Temp\chk\IneoRbe.Planning.pdb
+C:\Temp\p1\IneoRbe.Planning.exe.config
+C:\Temp\p1\IneoRbe.Planning.exe
+C:\Temp\p1\IneoRbe.Planning.pdb
+C:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe.Planning.g.resources

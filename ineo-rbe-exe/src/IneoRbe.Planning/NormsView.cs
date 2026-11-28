@@ -77,7 +77,7 @@ namespace IneoRbe.Planning
             left.Children.Add(Field("UC pour le test (voix détectée sur l'UC)", _ucBox));
             left.Children.Add(Ui.Toolbar(Ui.Button("Tester la voix sur l'UC", (s, e) => TestVoiceOnUc()), Ui.Button("Actualiser les UC", (s, e) => LoadUcs()), _ttsStatus));
             left.Children.Add(Field("Pré-annonce : distance avant l'arrêt (m)", _preMeters));
-            left.Children.Add(Ui.Text("Variables : {ligne} {destination} {arret} {correspondances}", 11, false, Ui.Muted));
+            left.Children.Add(Ui.Text("Variables : {ligne} {destination} {arret} {ville} {correspondances}", 11, false, Ui.Muted));
             left.Children.Add(Field("Annonce de ligne", _textLine));
             left.Children.Add(Field("Prochain arrêt", _textNext));
             left.Children.Add(Field("Correspondances", _textCorr));
@@ -219,8 +219,8 @@ right.Children.Add(_slidesEditor);
             var serial = _ucBox.SelectedValue as string;
             if (string.IsNullOrEmpty(serial)) { _ttsStatus.Text = "  Choisissez un UC."; return; }
             var tts = _norms.Tts;
-            var sentence = TtsEngine.Fill(tts.Texts.Line, SampleLine, SampleDestination, SampleStop, SampleCorrespondences) + " "
-                + TtsEngine.Fill(tts.Texts.NextStop, SampleLine, SampleDestination, SampleStop, SampleCorrespondences);
+            var sentence = TtsEngine.Fill(tts.Texts.Line, SampleLine, SampleDestination, SampleStop, SampleCorrespondences, "Corbeil-Essonnes") + " "
+                + TtsEngine.Fill(tts.Texts.NextStop, SampleLine, SampleDestination, SampleStop, SampleCorrespondences, "Corbeil-Essonnes");
             _ttsStatus.Text = "  Envoi à l'UC…";
             Ui.Run(Dispatcher, () => Api.Post("/ineo/uc-devices/" + Data.Encode(serial) + "/voice-test", new Dictionary<string, object> { { "text", sentence } }),
                 r => _ttsStatus.Text = "  Ordre envoyé : l'UC parle dans environ 10 secondes (elle doit être allumée et connectée).",
@@ -351,8 +351,8 @@ right.Children.Add(_slidesEditor);
                 _ttsStatus.Text = "  Moteur " + tts.Engine + " non installé sur ce PC.";
                 return;
             }
-            var sentence = TtsEngine.Fill(tts.Texts.Line, SampleLine, SampleDestination, SampleStop, SampleCorrespondences) + " "
-                + TtsEngine.Fill(tts.Texts.NextStop, SampleLine, SampleDestination, SampleStop, SampleCorrespondences);
+            var sentence = TtsEngine.Fill(tts.Texts.Line, SampleLine, SampleDestination, SampleStop, SampleCorrespondences, "Corbeil-Essonnes") + " "
+                + TtsEngine.Fill(tts.Texts.NextStop, SampleLine, SampleDestination, SampleStop, SampleCorrespondences, "Corbeil-Essonnes");
             _ttsStatus.Text = "  Lecture en cours…";
             TtsEngine.Cancel();
             TtsEngine.SpeakIsolated(sentence, tts, error => Dispatcher.BeginInvoke(new Action(() => _ttsStatus.Text = error == null ? "  Lecture terminée." : "  Erreur : " + error)));

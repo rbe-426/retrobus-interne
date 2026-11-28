@@ -384,9 +384,10 @@ class DriverScreen(private val activity: Activity, private val root: LinearLayou
             lineNumber = if (current.direction == "HLP") "HLP" else current.line ?: current.name
             destination = if (current.direction == "HLP") "HAUT-LE-PIED" else current.stops.lastOrNull()?.let { cityOf(it.label) } ?: (current.destination ?: "")
             current.color?.let { runCatching { lineColor = Color.parseColor(it) } }
-            origin = current.stops.firstOrNull()?.let { cityOf(it.label) } ?: ""
+            origin = current.stops.firstOrNull()?.let { placeOf(it.label) } ?: ""
             departure = current.departure ?: ""
             terminus = current.stops.lastOrNull()?.let { placeOf(it.label) } ?: ""
+            arrival = current.stops.lastOrNull()?.time ?: ""
             stops = current.stops.mapIndexed { index, stop -> placeOf(stop.label) to (stop.time ?: if (index == 0) current.departure ?: "" else "") }
             departing = true
             serviceText = current.serviceReference.ifBlank { current.name }
