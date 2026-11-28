@@ -29,6 +29,16 @@ const NAV = [
 ];
 
 const eur = (n) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n || 0);
+// Facture avec acompte : le montant affiché est le net restant à payer
+const docAmount = (d) => {
+  const total = Number(d.amount) || 0;
+  if (d.type !== 'INVOICE') return total;
+  try {
+    const p = typeof d.pricingData === 'string' ? JSON.parse(d.pricingData) : d.pricingData;
+    const dep = Math.min(Math.max(0, Number(p?.deposit) || 0), total);
+    return dep > 0 ? Math.round((total - dep) * 100) / 100 : total;
+  } catch { return total; }
+};
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
 const normalizeKey = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -266,7 +276,7 @@ function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument, onSt
                     <Td><Badge colorScheme={d.type === 'INVOICE' ? 'purple' : 'blue'} mr={2}>{d.type === 'INVOICE' ? 'Facture' : 'Devis'}</Badge>{d.number}</Td>
                     <Td>{d.title}</Td>
                     <Td>{fmtDate(d.date)}</Td>
-                    <Td isNumeric>{eur(d.amount)}</Td>
+                    <Td isNumeric>{eur(docAmount(d))}</Td>
                     <Td onClick={(e) => e.stopPropagation()}>
                       <Menu>
                         <MenuButton as={Button} size="xs" variant="ghost" colorScheme={getStatusMeta(d).color} rightIcon={<FiChevronDown />}>{getStatusMeta(d).label}</MenuButton>
@@ -392,7 +402,17 @@ export default function ClientsPortfolio() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [c, p, d] = await Promise.all([api('/api/finance/clients'), api('/api/finance/portfolios'), api('/api/finance/documents')]);
+      let [c, p, d] = await Promise.all([api('/api/finance/clients'), api('/api/finance/portfolios'), api('/api/finance/documents')]);
+      // Fusion : le portefeuille audiovisuel de Gaëlle est le maître, le doublon « Audiovisuel & tournages » est absorbé
+      const master = p.find((x) => /ga[eë]lle/i.test(x.ownerName || ''));
+      const dup = master && p.find((x) => x.id !== master.id && x.name.trim().toLowerCase() === HISTORY_PORTFOLIOS[0].name.toLowerCase());
+      if (dup) {
+        for (const cl of c.filter((x) => x.portfolioId === dup.id)) {
+          await api(`/api/finance/clients/${cl.id}`, { method: 'PUT', body: JSON.stringify({ ...cl, portfolioId: master.id }) });
+        }
+        await api(`/api/finance/portfolios/${dup.id}`, { method: 'DELETE' });
+        [c, p] = await Promise.all([api('/api/finance/clients'), api('/api/finance/portfolios')]);
+      }
       setDocuments(Array.isArray(d) ? d : []);
       setClients(c);
       setPortfolios(p);
@@ -433,9 +453,18 @@ export default function ClientsPortfolio() {
     try {
       await preloadDefaultLogo();
       const portfolioIds = new Map(portfolios.map((p) => [p.name.trim().toLowerCase(), p.id]));
+      // Le portefeuille audiovisuel est fusionné avec celui géré par Gaëlle s'il existe
+      const gaelle = portfolios.find((p) => /ga[eë]lle/i.test(p.ownerName || ''));
+      const avName = HISTORY_PORTFOLIOS[0].name.toLowerCase();
+      if (gaelle) portfolioIds.set(avName, gaelle.id);
+      else if (portfolioIds.has(avName)) {
+        const av = portfolios.find((p) => p.name.trim().toLowerCase() === avName);
+        await api(`/api/finance/portfolios/${av.id}`, { method: 'PUT', body: JSON.stringify({ ...av, ownerName: 'Gaëlle' }) });
+      }
       for (const p of HISTORY_PORTFOLIOS) {
         if (!portfolioIds.has(p.name.toLowerCase())) {
-          const saved = await api('/api/finance/portfolios', { method: 'POST', body: JSON.stringify(p) });
+          const body = p.name === HISTORY_PORTFOLIOS[0].name ? { ...p, ownerName: 'Gaëlle' } : p;
+          const saved = await api('/api/finance/portfolios', { method: 'POST', body: JSON.stringify(body) });
           portfolioIds.set(p.name.toLowerCase(), saved.id);
         }
       }
@@ -455,6 +484,13 @@ export default function ClientsPortfolio() {
           });
           id = saved.id;
           clientIds.set(normalizeKey(c.name), id);
+        } else if (c.portfolio === HISTORY_PORTFOLIOS[0].name) {
+          // Client déjà présent : on le rattache quand même au portefeuille audiovisuel
+          const existingClient = clients.find((x) => x.id === id);
+          const target = portfolioIds.get(avName);
+          if (existingClient && target && existingClient.portfolioId !== target) {
+            await api(`/api/finance/clients/${id}`, { method: 'PUT', body: JSON.stringify({ ...existingClient, portfolioId: target }) });
+          }
         }
         clientRows[key] = { ...c, id };
       }
@@ -717,7 +753,7 @@ export default function ClientsPortfolio() {
                     <Td maxW="260px"><Text noOfLines={1}>{d.title || '—'}</Text></Td>
                     <Td>{d.destinataireSociete || d.destinataireName || '—'}{!d.clientId && <Tooltip label="Pas de fiche client : utilisez « Importer » dans Clients"><Badge ml={2} colorScheme="orange">libre</Badge></Tooltip>}</Td>
                     <Td>{fmtDate(d.date)}</Td>
-                    <Td isNumeric fontWeight="bold">{eur(d.amount)}</Td>
+                    <Td isNumeric fontWeight="bold">{eur(docAmount(d))}</Td>
                     <Td>{d.eventId ? <Badge colorScheme="cyan">{d.eventId}</Badge> : <Text fontSize="sm" color="gray.500">—</Text>}</Td>
                     <Td>
                       <Menu>

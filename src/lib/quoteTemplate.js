@@ -175,12 +175,12 @@ export const computeTotals = (pricing = {}) => {
   const rawDiscount = d.mode === 'amount'
     ? Number(d.value) || 0
     : subtotal * ((Number(d.value) || 0) / 100);
-  const discountAmount = round2(Math.min(subtotal, Math.max(0, rawDiscount)));
+  const discountAmount = round2(Math.min(Math.max(0, subtotal), Math.max(0, rawDiscount)));
   const netHT = round2(subtotal - discountAmount);
   const taxRate = Number(pricing.taxRate) || 0;
   const taxAmount = round2((netHT * taxRate) / 100);
   const total = round2(netHT + taxAmount);
-  const deposit = round2(Math.min(total, Math.max(0, Number(pricing.deposit) || 0)));
+  const deposit = round2(Math.min(Math.max(0, total), Math.max(0, Number(pricing.deposit) || 0)));
   return {
     subtotal,
     discountAmount,
