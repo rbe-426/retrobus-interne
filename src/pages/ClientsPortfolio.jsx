@@ -293,6 +293,75 @@ function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument, onSt
   );
 }
 
+const normKey = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// Fidélité : nombre de projets distincts menés à terme (plusieurs devis ou factures pour un même objet = 1 seul projet)
+const computeLoyalty = (clientDocs) => {
+  const projects = new Set();
+  for (const d of clientDocs) {
+    if (d.archived) continue;
+    const status = getDocStatus(d);
+    const won = d.type === 'INVOICE'
+      ? ['ACCEPTED', 'SENT', 'PENDING_PAYMENT', 'DEPOSIT_PAID', 'PAID'].includes(status)
+      : ['ACCEPTED', 'DEPOSIT_PAID'].includes(status);
+    if (won) projects.add(normKey(d.title) || d.id);
+  }
+  const count = projects.size;
+  if (count >= 3) return { count, label: 'Fidèle', color: 'green' };
+  if (count === 2) return { count, label: 'Régulier', color: 'blue' };
+  if (count === 1) return { count, label: 'Nouveau', color: 'cyan' };
+  return { count, label: 'À convaincre', color: 'gray' };
+};
+
+function PortfolioDetail({ portfolio, clients, documents, onClose, onOpenClient }) {
+  if (!portfolio) return null;
+  const rows = clients
+    .filter((c) => c.portfolioId === portfolio.id)
+    .map((c) => ({ client: c, loyalty: computeLoyalty(documents.filter((d) => d.clientId === c.id)) }))
+    .sort((a, b) => b.loyalty.count - a.loyalty.count || b.client.stats.invoicedTotal - a.client.stats.invoicedTotal);
+  const totalRevenue = rows.reduce((s, r) => s + r.client.stats.invoicedTotal, 0);
+  const totalPaid = rows.reduce((s, r) => s + r.client.stats.paidTotal, 0);
+  const loyal = rows.filter((r) => r.loyalty.count >= 2).length;
+  return (
+    <Modal isOpen onClose={onClose} size="4xl" scrollBehavior="inside">
+      <ModalOverlay />
+      <ModalContent>
+        <ModalHeader>
+          <HStack spacing={2}><Badge colorScheme={portfolio.color || 'blue'} fontSize="sm">{portfolio.name}</Badge><Text>Domaine : {portfolio.name}</Text></HStack>
+          {portfolio.description && <Text fontSize="sm" fontWeight="normal" color="gray.600" mt={1}>{portfolio.description}</Text>}
+        </ModalHeader>
+        <ModalCloseButton />
+        <ModalBody>
+          <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3} mb={4}>
+            <Stat size="sm"><StatLabel>Clients</StatLabel><StatNumber fontSize="lg">{rows.length}</StatNumber></Stat>
+            <Stat size="sm"><StatLabel>Réguliers et fidèles</StatLabel><StatNumber fontSize="lg">{loyal}</StatNumber></Stat>
+            <Stat size="sm"><StatLabel>CA facturé</StatLabel><StatNumber fontSize="lg">{eur(totalRevenue)}</StatNumber></Stat>
+            <Stat size="sm"><StatLabel>Encaissé</StatLabel><StatNumber fontSize="lg">{eur(totalPaid)}</StatNumber></Stat>
+          </SimpleGrid>
+          {rows.length === 0 ? <Text color="gray.500">Aucun client dans ce portefeuille. Attribuez-en depuis la section Clients.</Text> : (
+            <Table size="sm">
+              <Thead><Tr><Th>Client</Th><Th>Fidélité</Th><Th isNumeric>Projets</Th><Th isNumeric>CA facturé</Th><Th isNumeric>Encaissé</Th><Th>Dernière activité</Th></Tr></Thead>
+              <Tbody>
+                {rows.map(({ client: c, loyalty }) => (
+                  <Tr key={c.id} cursor="pointer" _hover={{ bg: 'blackAlpha.50' }} onClick={() => onOpenClient(c)}>
+                    <Td><Text fontWeight="semibold">{c.company || c.name}</Text><Text fontSize="xs" color="gray.500">{portfolio.name}</Text></Td>
+                    <Td><Badge colorScheme={loyalty.color}>{loyalty.label}</Badge></Td>
+                    <Td isNumeric>{loyalty.count}</Td>
+                    <Td isNumeric fontWeight="bold">{eur(c.stats.invoicedTotal)}</Td>
+                    <Td isNumeric>{eur(c.stats.paidTotal)}</Td>
+                    <Td>{fmtDate(c.stats.lastActivity)}</Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          )}
+          <Text fontSize="xs" color="gray.500" mt={3}>Projets : un même objet avec plusieurs devis ou factures ne compte qu'une fois. 1 projet = Nouveau, 2 = Régulier, 3 et plus = Fidèle.</Text>
+        </ModalBody>
+      </ModalContent>
+    </Modal>
+  );
+}
+
 export default function ClientsPortfolio() {
   const toast = useToast();
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -308,6 +377,7 @@ export default function ClientsPortfolio() {
   const [editingPortfolio, setEditingPortfolio] = useState(null);
   const [wizard, setWizard] = useState({ open: false, client: null, type: 'QUOTE', doc: null });
   const [section, setSection] = useState('overview');
+  const [openPortfolioId, setOpenPortfolioId] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [docTypeFilter, setDocTypeFilter] = useState('');
   const [docClientFilter, setDocClientFilter] = useState('');
@@ -786,14 +856,14 @@ export default function ClientsPortfolio() {
           const members = clients.filter((c) => c.portfolioId === p.id);
           const outstanding = members.reduce((sum, c) => sum + c.stats.outstanding, 0);
           return (
-            <Card key={p.id} bg={cardBg} variant="outline" borderTopWidth="4px" borderTopColor={`${p.color || 'blue'}.400`}>
+            <Card key={p.id} bg={cardBg} variant="outline" borderTopWidth="4px" borderTopColor={`${p.color || 'blue'}.400`} cursor="pointer" _hover={{ shadow: 'md' }} onClick={() => setOpenPortfolioId(p.id)}>
               <CardBody>
                 <HStack justify="space-between" align="start">
                   <Box>
                     <Heading size="sm">{p.name}</Heading>
                     {p.ownerName && <Text fontSize="xs" color="gray.500">Responsable : {p.ownerName}</Text>}
                   </Box>
-                  <HStack spacing={0}>
+                  <HStack spacing={0} onClick={(e) => e.stopPropagation()}>
                     <IconButton aria-label="Modifier" size="sm" variant="ghost" icon={<FiEdit2 />} onClick={() => { setEditingPortfolio(p); portfolioModal.onOpen(); }} />
                     <IconButton aria-label="Supprimer" size="sm" variant="ghost" colorScheme="red" icon={<FiTrash2 />} onClick={() => removePortfolio(p)} />
                   </HStack>
@@ -803,7 +873,7 @@ export default function ClientsPortfolio() {
                   <Text><strong>{members.length}</strong> client(s)</Text>
                   <Text color={outstanding > 0 ? 'orange.500' : 'gray.500'}>{eur(outstanding)} en attente</Text>
                 </HStack>
-                <Button size="xs" variant="link" mt={3} onClick={() => { setPortfolioFilter(p.id); setSection('clients'); }}>Voir les clients</Button>
+                <Button size="xs" variant="link" mt={3} onClick={(e) => { e.stopPropagation(); setOpenPortfolioId(p.id); }}>Fidélité et chiffre d'affaires</Button>
               </CardBody>
             </Card>
           );
@@ -832,6 +902,13 @@ export default function ClientsPortfolio() {
         </Box>
       </Box>
 
+      <PortfolioDetail
+        portfolio={portfolios.find((p) => p.id === openPortfolioId) || null}
+        clients={clients}
+        documents={documents}
+        onClose={() => setOpenPortfolioId(null)}
+        onOpenClient={(c) => { setOpenPortfolioId(null); setSelected(c); }}
+      />
       <ClientDetail
         client={selected}
         portfolios={portfolios}
