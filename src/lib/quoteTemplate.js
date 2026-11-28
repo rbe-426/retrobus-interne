@@ -46,8 +46,6 @@ export const DEFAULT_TEMPLATE = {
         {{LOGO_IMG}}
       </td>
       <td style="padding-bottom:14px;text-align:right;vertical-align:middle;width:55%;">
-        <div class="pill">{{TYPE_DOCUMENT}} officiel</div>
-        <div style="font-size:21px;font-weight:900;color:#0f172a;white-space:nowrap;margin-top:4px;">N° {{NUM_DEVIS}}</div>
         <div class="muted">Date : <strong style="color:#334155;">{{DATE}}</strong></div>
         <div class="muted">{{ECHEANCE}}</div>
         <div class="muted">{{REFERENCE_DEVIS}}</div>
@@ -79,9 +77,9 @@ export const DEFAULT_TEMPLATE = {
   </table>
 
   <div class="bloc-break" style="margin-bottom:14px;padding:10px 14px;border-radius:12px;background:#fff1f2;border-left:4px solid #f43f5e;">
-    <div class="lbl" style="color:#e11d48;">Objet du {{TYPE_DOCUMENT}}</div>
+    <div class="lbl" style="color:#e11d48;font-size:13px;">{{TYPE_DOCUMENT}} N° {{NUM_DEVIS}}</div>
     <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-top:2px;">{{OBJET}}</div>
-    <div class="muted" style="margin-top:2px;">{{VEHICULE}} {{DATES_PRESTATION}}</div>
+    <div class="muted" style="margin-top:2px;">{{DATES_PRESTATION}}</div>
   </div>
 
   <table style="margin-bottom:14px;">

@@ -61,7 +61,7 @@ const emptyPricing = () => ({
 
 const emptyForm = (type = 'QUOTE') => ({
   type, mode: 'template', number: '', title: '', description: '', date: today(), dueDate: '',
-  clientName: '', clientCompany: '', clientAddress: '', clientContacts: '',
+  clientId: '', clientName: '', clientCompany: '', clientAddress: '', clientContacts: '',
   notes: '', paymentTerms: '30', templateId: DEFAULT_TEMPLATE_ID,
   eventId: '', memberId: '', sourceQuoteId: null, sourceQuoteNumber: ''
 });
@@ -104,7 +104,7 @@ function LivePreview({ html, height }) {
 }
 
 export default function DevisWizard({
-  isOpen, onClose, onSave, editingDocument = null, initialType = 'QUOTE', sourceQuote = null, documents = []
+  isOpen, onClose, onSave, editingDocument = null, initialType = 'QUOTE', sourceQuote = null, documents = [], initialClient = null
 }) {
   const toast = useToast();
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -118,6 +118,7 @@ export default function DevisWizard({
 
   const [vehicles, setVehicles] = useState([]);
   const [templates, setTemplates] = useState([DEFAULT_TEMPLATE]);
+  const [clients, setClients] = useState([]);
   const [articles, setArticles] = useState([]);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [routeLoading, setRouteLoading] = useState(false);
@@ -151,6 +152,7 @@ export default function DevisWizard({
       ...f,
       title: quote.title || f.title,
       description: '',
+      clientId: quote.clientId || '',
       clientName: quote.destinataireName || '',
       clientCompany: quote.destinataireSociete || '',
       clientAddress: quote.destinataireAdresse || '',
@@ -162,6 +164,21 @@ export default function DevisWizard({
       templateId: quote.templateId || f.templateId,
       sourceQuoteId: quote.id,
       sourceQuoteNumber: quote.number || ''
+    }));
+  }, []);
+
+  const applyClient = useCallback((client) => {
+    const contacts = Array.isArray(client.contacts) && client.contacts.length
+      ? client.contacts.map(c => [c.name, c.email, c.phone].filter(Boolean).join(' · ')).join('\n')
+      : [client.email, client.phone].filter(Boolean).join(' · ');
+    setForm(f => ({
+      ...f,
+      clientId: client.id,
+      clientName: client.company ? (client.contacts?.[0]?.name || client.name) : client.name,
+      clientCompany: client.company || (client.type === 'PARTICULIER' ? '' : client.name),
+      clientAddress: client.address || '',
+      clientContacts: contacts,
+      paymentTerms: client.paymentTerms || f.paymentTerms
     }));
   }, []);
 
@@ -178,7 +195,7 @@ export default function DevisWizard({
         ...emptyForm(d.type), mode: d.documentUrl && !d.pricingData ? 'import' : 'template',
         number: d.number || '', title: d.title || '', description: d.description || '',
         date: toDay(d.date) || today(), dueDate: toDay(d.dueDate),
-        clientName: d.destinataireName || '', clientCompany: d.destinataireSociete || '',
+        clientId: d.clientId || '', clientName: d.destinataireName || '', clientCompany: d.destinataireSociete || '',
         clientAddress: d.destinataireAdresse || '', clientContacts: d.destinataireContacts || '',
         notes: d.notes || '', paymentTerms: d.paymentTerms || '30',
         templateId: d.templateId || DEFAULT_TEMPLATE_ID, eventId: d.eventId || '', memberId: d.memberId || ''
@@ -197,7 +214,8 @@ export default function DevisWizard({
     setForm(emptyForm(sourceQuote ? 'INVOICE' : initialType));
     setPricing(emptyPricing());
     if (sourceQuote) applySourceQuote(sourceQuote);
-  }, [isOpen, editingDocument, sourceQuote, initialType, applySourceQuote]);
+    else if (initialClient) applyClient(initialClient);
+  }, [isOpen, editingDocument, sourceQuote, initialType, applySourceQuote, initialClient, applyClient]);
 
   // === DONNÉES DE RÉFÉRENCE (véhicules, templates, articles) ===
   const loadArticles = useCallback(async () => {
@@ -208,6 +226,11 @@ export default function DevisWizard({
     if (!isOpen) return;
     loadArticles();
     (async () => {
+      try {
+        const res = await fetchWithCSRF('/api/finance/clients');
+        const data = res.ok ? await res.json() : [];
+        setClients(Array.isArray(data) ? data.filter(c => c.status !== 'INACTIVE') : []);
+      } catch { setClients([]); }
       try {
         const res = await fetchWithCSRF('/api/vehicles');
         const data = res.ok ? await res.json() : [];
@@ -462,6 +485,20 @@ export default function DevisWizard({
 
       <Divider />
       <Heading size="sm">Client</Heading>
+      <FormControl>
+        <FormLabel>Client enregistré</FormLabel>
+        <Select
+          placeholder="— Saisie libre / nouveau client —"
+          value={form.clientId || ''}
+          onChange={(e) => {
+            const c = clients.find(x => x.id === e.target.value);
+            if (c) applyClient(c); else setForm(f => ({ ...f, clientId: '' }));
+          }}
+        >
+          {clients.map(c => <option key={c.id} value={c.id}>{c.company ? `${c.company} (${c.name})` : c.name}</option>)}
+        </Select>
+        {form.clientId && <Text fontSize="xs" color="gray.500" mt={1}>Les coordonnées ci-dessous sont copiées dans le document : modifier la fiche client n'altère pas les documents déjà émis.</Text>}
+      </FormControl>
       <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
         <FormControl isRequired><FormLabel>Nom</FormLabel><Input value={form.clientName} onChange={setF('clientName')} /></FormControl>
         <FormControl><FormLabel>Société</FormLabel><Input value={form.clientCompany} onChange={setF('clientCompany')} /></FormControl>

@@ -73,6 +73,7 @@ const DashboardHome = lazy(() => import("./pages/DashboardHome"));
 const MyRBE = lazy(() => import("./pages/MyRBE"));
 const MyRBEActions = lazy(() => import("./pages/MyRBEActions"));
 const AdminFinance = lazy(() => import("./pages/AdminFinance"));
+const ClientsPortfolio = lazy(() => import("./pages/ClientsPortfolio"));
 const FinanceNew = lazy(() => import("./pages/FinanceNew"));
 const NDF = lazy(() => import("./pages/NDF"));
 const Vehicules = lazyWithRetry(() => import("./pages/Vehicules"), 'retry:vehicules:chunk');
@@ -241,6 +242,7 @@ export default function App() {
         
         {/* 💰 Route gestion financière */}
         <Route path="/admin/finance" element={<RoleProtectedRoute deniedRoles={['CLIENT', 'GUEST']}><AdminFinance /></RoleProtectedRoute>} />
+        <Route path="/accueil/myrbe/clients" element={<RoleProtectedRoute allowedRoles={['ADMIN', 'PRESIDENT', 'TRESORIER']}><ClientsPortfolio /></RoleProtectedRoute>} />
         <Route path="/accueil/myrbe/gestion-financiere" element={<RoleProtectedRoute allowedRoles={['ADMIN', 'PRESIDENT', 'TRESORIER']}><FinanceNew /></RoleProtectedRoute>} />
         <Route path="/myrbe/gestion-financiere" element={<Navigate to="/accueil/myrbe/gestion-financiere" replace />} />
         <Route path="/admin/finance-v2" element={<Navigate to="/accueil/myrbe/gestion-financiere" replace />} />

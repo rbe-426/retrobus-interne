@@ -1,4 +1,4 @@
-import { FiFileText, FiTool, FiTruck, FiDollarSign, FiCalendar, FiUsers, FiPackage, FiShoppingBag, FiMail, FiGlobe, FiLifeBuoy, FiThumbsUp, FiCpu, FiVideo, FiCheckSquare } from 'react-icons/fi';
+import { FiFileText, FiTool, FiTruck, FiDollarSign, FiCalendar, FiUsers, FiPackage, FiShoppingBag, FiMail, FiGlobe, FiLifeBuoy, FiThumbsUp, FiCpu, FiVideo, FiCheckSquare, FiBriefcase } from 'react-icons/fi';
 import { FaPaintBrush } from 'react-icons/fa';
 
 export const AMENDMENTS_OPEN_AT = new Date('2026-12-01T00:00:00+01:00');
@@ -18,6 +18,7 @@ export const MYRBE_CARDS = [
   { id: 'events', title: 'Gestion des Événements', description: 'Création, planification et suivi', to: '/accueil/myrbe/gestion-evenements', icon: FiCalendar, color: 'green', resource: 'EVENTS', cardAccess: true },
   { id: 'retrostudio', title: 'RetroStudio', description: 'Planification et suivi des tournages', to: '/accueil/myrbe/retrostudio', icon: FiVideo, color: 'red', resource: 'EVENTS', cardAccess: true, badge: { label: 'Événements', color: 'red' } },
   { id: 'finance', title: 'Gestion Financière', description: 'Recettes, dépenses et opérations programmées', to: '/accueil/myrbe/gestion-financiere', icon: FiDollarSign, color: 'rbe', resource: 'FINANCE', cardAccess: true },
+  { id: 'clients', title: 'Clients & portefeuilles', description: 'Fiches clients, portefeuilles, devis et factures', to: '/accueil/myrbe/clients', icon: FiBriefcase, color: 'rbe', resource: 'FINANCE', cardAccess: true },
   { id: 'members', title: 'Gestion RH', description: 'Adhérents, stagiaires, cotisations et documents', to: '/accueil/myrbe/gestion-rh', icon: FiUsers, color: 'blue', resource: 'MEMBERS', cardAccess: true },
   { id: 'stock', title: 'Gestion des Stocks', description: "Inventaire et matériel de l'association", to: '/accueil/myrbe/gestion-stocks', icon: FiPackage, color: 'yellow', resource: 'STOCK', cardAccess: true },
   { id: 'retromerch', title: 'Gestion RétroMerch', description: 'Boutique en ligne, produits et commandes', to: '/accueil/myrbe/retromerch', icon: FiShoppingBag, color: 'red', resource: 'RETROMERCH', cardAccess: true },

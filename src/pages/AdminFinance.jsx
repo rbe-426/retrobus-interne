@@ -1628,6 +1628,7 @@ const AdminFinance = () => {
         destinataireAdresse: documentData.clientAddress || null,
         destinataireSociete: documentData.clientCompany || null,
         destinataireContacts: documentData.clientContacts || null,
+        clientId: documentData.clientId || (documentData.id ? '' : null),
         notes: documentData.notes || null,
         paymentMethod: documentData.paymentMethod || null,
         paymentDate: documentData.paymentDate || null,
