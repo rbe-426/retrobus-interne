@@ -31,7 +31,7 @@ import { fetchWithCSRF } from '../../lib/csrfClient.js';
 import { computeRoute, fuelStats } from '../../lib/routeCalc.js';
 import AddressInput from '../AddressInput.jsx';
 import {
-  DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_ID, computeTotals, formatEUR, lineTotal, printHtml,
+  DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_ID, computeTotals, formatEUR, lineTotal, preloadDefaultLogo, printHtml,
   renderTemplate, toPreviewDocument
 } from '../../lib/quoteTemplate.js';
 import RouteMap from './RouteMap.jsx';
@@ -380,6 +380,7 @@ export default function DevisWizard({
         docNumber = `${isInvoice ? 'FACT' : 'DEV'}-${stamp}-${Math.floor(Math.random() * 9000 + 1000)}`;
       }
       const finalDoc = { ...form, number: docNumber, pricing };
+      await preloadDefaultLogo();
       await onSave({
         id: editingDocument?.id || null,
         ...finalDoc,

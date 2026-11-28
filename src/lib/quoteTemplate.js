@@ -190,9 +190,39 @@ export const computeTotals = (pricing = {}) => {
   };
 };
 
+// Le logo par défaut est intégré en data URI : le HTML enregistré reste autonome
+// (indépendant de l'origine du site, de l'aperçu isolé et du chargement réseau).
+let defaultLogoDataUrl = null;
+let defaultLogoPromise = null;
+
+export const preloadDefaultLogo = () => {
+  if (defaultLogoDataUrl) return Promise.resolve(defaultLogoDataUrl);
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (!defaultLogoPromise) {
+    defaultLogoPromise = fetch(DEFAULT_RBE_LOGO, { cache: 'force-cache' })
+      .then((response) => (response.ok ? response.blob() : Promise.reject(new Error('logo introuvable'))))
+      .then((blob) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      }))
+      .then((dataUrl) => { defaultLogoDataUrl = dataUrl; return dataUrl; })
+      .catch(() => { defaultLogoPromise = null; return null; });
+  }
+  return defaultLogoPromise;
+};
+preloadDefaultLogo();
+
+// Remplace les anciennes URLs absolues du logo par défaut (HTML déjà enregistré)
+const inlineDefaultLogo = (html) => (defaultLogoDataUrl
+  ? String(html).replace(/https?:\/\/[^"'\s)]+\/icons\/logo_devis\.png/gi, defaultLogoDataUrl)
+  : html);
+
 const logoSrc = (logo) => {
   if (!logo) return '';
   const cleaned = String(logo).trim();
+  if (cleaned === DEFAULT_RBE_LOGO && defaultLogoDataUrl) return defaultLogoDataUrl;
 
   if (/^data:image\/[a-zA-Z0-9+.-]+;base64,/.test(cleaned)) {
     return cleaned.replace(/\s+/g, '');
@@ -346,7 +376,7 @@ export const renderPreviewHtml = (template = {}, doc = {}, { wrapped = true } = 
 };
 
 export const toPreviewDocument = (bodyHtml) =>
-  renderPreviewHtml({ htmlContent: bodyHtml }, {}, { wrapped: false });
+  renderPreviewHtml({ htmlContent: inlineDefaultLogo(bodyHtml) }, {}, { wrapped: false });
 
 /** Ouvre la boîte d'impression (« Enregistrer en PDF ») dans un iframe sans scripts. */
 export const printHtml = (bodyHtml) => {
