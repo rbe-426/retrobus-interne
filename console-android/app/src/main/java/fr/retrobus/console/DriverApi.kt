@@ -196,7 +196,9 @@ object DriverApi {
 
     // Retrouve l'UC : 1) balayage du réseau local, retenu seulement si le numéro de série correspond ; 2) adresse IP de l'UC remontée au serveur.
     fun connect(): String? {
-        val found = listOfNotNull(host).firstOrNull { matches(it) }
+        val cached = host
+        if (cached != null && !matches(cached)) { host = null; lastRefresh = 0L }
+        val found = listOfNotNull(host).firstOrNull()
             ?: emulatorHost()
             ?: discover()
             ?: fromServer()
