@@ -5197,7 +5197,7 @@ const AdminFinance = () => {
       <BankStatementImport
         isOpen={isBankImportOpen}
         onClose={onBankImportClose}
-        onImported={() => { loadTransactions(); }}
+        onImported={() => { loadTransactions(); loadBalance(); loadBalanceHistory(); }}
       />
 
       {/* Wizard Devis & Factures */}

@@ -30,6 +30,8 @@ export default function BankStatementImport({ isOpen, onClose, onImported }) {
   const [progress, setProgress] = useState(0);
   const [importStats, setImportStats] = useState({ created: 0, duplicates: 0, errors: 0 });
   const [parsedFiles, setParsedFiles] = useState([]); // Liste des fichiers parsés
+  const [ledger, setLedger] = useState(null); // Solde publié par la banque (relevé le plus récent)
+  const [syncBalance, setSyncBalance] = useState(true);
 
   const reset = () => {
     setStep('upload');
@@ -40,6 +42,7 @@ export default function BankStatementImport({ isOpen, onClose, onImported }) {
     setProgress(0);
     setImportStats({ created: 0, duplicates: 0, errors: 0 });
     setParsedFiles([]);
+    setLedger(null);
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -61,6 +64,7 @@ export default function BankStatementImport({ isOpen, onClose, onImported }) {
     
     const allTransactions = [];
     const fileResults = [];
+    let latestLedger = null;
     let transactionIdCounter = 0;
 
     try {
@@ -103,6 +107,9 @@ export default function BankStatementImport({ isOpen, onClose, onImported }) {
             selected: true
           }));
           
+          if (data.ledgerBalance && (!latestLedger || (data.ledgerBalance.date || '') >= (latestLedger.date || ''))) {
+            latestLedger = { ...data.ledgerBalance, fileName: file.name };
+          }
           allTransactions.push(...transactionsWithIds);
           fileResults.push({
             fileName: file.name,
@@ -127,7 +134,7 @@ export default function BankStatementImport({ isOpen, onClose, onImported }) {
       const seenKeys = new Set();
       
       for (const tx of allTransactions) {
-        const key = `${tx.date}|${tx.amount.toFixed(2)}|${tx.type}|${tx.description.substring(0, 40).toUpperCase()}`;
+        const key = tx.fitId ? `fit|${tx.fitId}` : `${tx.date}|${tx.amount.toFixed(2)}|${tx.type}|${tx.description.substring(0, 40).toUpperCase()}`;
         if (!seenKeys.has(key)) {
           seenKeys.add(key);
           deduplicatedTransactions.push(tx);
@@ -137,6 +144,7 @@ export default function BankStatementImport({ isOpen, onClose, onImported }) {
       const duplicatesRemoved = allTransactions.length - deduplicatedTransactions.length;
       
       setParsedFiles(fileResults);
+      setLedger(latestLedger);
       setRows(deduplicatedTransactions);
       setStep('review');
       
@@ -223,11 +231,30 @@ export default function BankStatementImport({ isOpen, onClose, onImported }) {
       setImportStats({ created, duplicates, errors });
     }
 
+    let balanceNote = '';
+    if (syncBalance && ledger) {
+      try {
+        const res = await fetch(`${API_BASE}/api/finance/balance`, {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem('token')}`,
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': localStorage.getItem('X-CSRF-Token') || '',
+          },
+          body: JSON.stringify({ balance: ledger.amount, reason: `Recalage sur le relevé bancaire ${ledger.fileName} (solde au ${ledger.date})` }),
+        });
+        updateCSRFTokenFromResponse(res);
+        balanceNote = res.ok ? ` Solde recalé à ${ledger.amount.toFixed(2)} €.` : " Le solde n'a pas pu être recalé.";
+      } catch {
+        balanceNote = " Le solde n'a pas pu être recalé.";
+      }
+    }
+
     setImporting(false);
     toast({
       status: errors === 0 ? 'success' : 'warning',
       title: `Import terminé`,
-      description: `${created} ajoutée(s), ${duplicates} déjà présente(s) ignorée(s)${errors > 0 ? `, ${errors} erreur(s)` : ''}.`,
+      description: `${created} ajoutée(s), ${duplicates} déjà présente(s) ignorée(s)${errors > 0 ? `, ${errors} erreur(s)` : ''}.${balanceNote}`,
       duration: 5000,
     });
     if (onImported) onImported();
@@ -308,6 +335,16 @@ export default function BankStatementImport({ isOpen, onClose, onImported }) {
                 ))}
                 <Tag colorScheme="green"><TagLabel>✅ {rows.filter(r=>r.selected).length} / {rows.length} sélectionnées</TagLabel></Tag>
               </HStack>
+
+              {ledger && (
+                <Alert status="info" borderRadius="md" alignItems="flex-start">
+                  <AlertIcon />
+                  <Box fontSize="sm">
+                    <Text>Solde publié par la banque au {new Date(ledger.date).toLocaleDateString('fr-FR')} : <b>{ledger.amount.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })}</b></Text>
+                    <Checkbox mt={1} isChecked={syncBalance} onChange={(e) => setSyncBalance(e.target.checked)}>Recaler le solde de la page Finance sur ce montant à l'import</Checkbox>
+                  </Box>
+                </Alert>
+              )}
 
               {rows.length === 0 && (
                 <Alert status="warning">

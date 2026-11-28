@@ -191,7 +191,7 @@ function PortfolioModal({ isOpen, onClose, portfolio, onSaved }) {
   );
 }
 
-function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument, onStatusChange }) {
+function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument, onStatusChange, onAssign }) {
   const [docs, setDocs] = useState(null);
   useEffect(() => {
     if (!client) return;
@@ -217,7 +217,17 @@ function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument, onSt
           <HStack mt={1} spacing={2}>
             <Badge>{TYPES[client.type] || client.type}</Badge>
             <Badge colorScheme={STATUS_COLORS[client.status]}>{STATUSES[client.status]}</Badge>
-            {portfolio && <Badge colorScheme={portfolio.color || 'blue'}>{portfolio.name}</Badge>}
+            <Menu>
+              <MenuButton as={Button} size="xs" variant="outline" rightIcon={<FiChevronDown />}>
+                {portfolio ? <Badge colorScheme={portfolio.color || 'blue'}>{portfolio.name}</Badge> : 'Attribuer à un portefeuille'}
+              </MenuButton>
+              <MenuList fontSize="sm" fontWeight="normal">
+                <MenuOptionGroup title="Portefeuille" type="radio" value={client.portfolioId || ''}>
+                  <MenuItemOption value="" onClick={() => onAssign(client, null)}>Aucun portefeuille</MenuItemOption>
+                  {portfolios.map((x) => <MenuItemOption key={x.id} value={x.id} onClick={() => onAssign(client, x.id)}>{x.name}</MenuItemOption>)}
+                </MenuOptionGroup>
+              </MenuList>
+            </Menu>
           </HStack>
         </ModalHeader>
         <ModalCloseButton />
@@ -445,6 +455,17 @@ export default function ClientsPortfolio() {
     }
   };
   const portfolioName = (id) => portfolios.find((p) => p.id === id);
+
+  const assignPortfolio = async (client, portfolioId) => {
+    try {
+      const { stats, ...fields } = client;
+      await api(`/api/finance/clients/${client.id}`, { method: 'PUT', body: JSON.stringify({ ...fields, portfolioId: portfolioId || null }) });
+      toast({ status: 'success', title: portfolioId ? `Client rattaché à « ${portfolioName(portfolioId)?.name} »` : 'Client retiré du portefeuille' });
+      load();
+    } catch (e) {
+      toast({ status: 'error', title: 'Attribution impossible', description: e.message });
+    }
+  };
 
   const filteredDocs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -723,7 +744,19 @@ export default function ClientsPortfolio() {
                         <Text fontWeight="semibold">{c.company || c.name}</Text>
                         <Text fontSize="xs" color="gray.500">{c.company ? c.name : TYPES[c.type]}</Text>
                       </Td>
-                      <Td>{p ? <Badge colorScheme={p.color || 'blue'}>{p.name}</Badge> : '—'}</Td>
+                      <Td onClick={(e) => e.stopPropagation()}>
+                        <Menu>
+                          <MenuButton as={Button} size="xs" variant="ghost" rightIcon={<FiChevronDown />}>
+                            {p ? <Badge colorScheme={p.color || 'blue'}>{p.name}</Badge> : <Text as="span" color="gray.500">Attribuer</Text>}
+                          </MenuButton>
+                          <MenuList>
+                            <MenuOptionGroup title="Portefeuille" type="radio" value={c.portfolioId || ''}>
+                              <MenuItemOption value="" onClick={() => assignPortfolio(c, null)}>Aucun portefeuille</MenuItemOption>
+                              {portfolios.map((x) => <MenuItemOption key={x.id} value={x.id} onClick={() => assignPortfolio(c, x.id)}>{x.name}</MenuItemOption>)}
+                            </MenuOptionGroup>
+                          </MenuList>
+                        </Menu>
+                      </Td>
                       <Td><Badge colorScheme={STATUS_COLORS[c.status]}>{STATUSES[c.status]}</Badge></Td>
                       <Td isNumeric>{c.stats.quotes}</Td>
                       <Td isNumeric>{c.stats.invoices}</Td>
@@ -806,6 +839,7 @@ export default function ClientsPortfolio() {
         onEdit={(c) => { setSelected(null); setEditingClient(c); clientModal.onOpen(); }}
         onNewDocument={(c, type) => { setSelected(null); openWizard({ client: c, type }); }}
         onStatusChange={async (d, code, done) => { await changeStatus(d, code, false); done(); }}
+        onAssign={assignPortfolio}
       />
       <ClientModal isOpen={clientModal.isOpen} onClose={clientModal.onClose} client={editingClient} portfolios={portfolios} onSaved={load} />
       <PortfolioModal isOpen={portfolioModal.isOpen} onClose={portfolioModal.onClose} portfolio={portfolioModal.isOpen ? editingPortfolio : null} onSaved={load} />
