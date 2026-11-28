@@ -9,7 +9,8 @@ import { FiPlus, FiSearch, FiTrash2, FiDownload, FiFileText, FiFolder, FiEdit2, 
 import { Link as RouterLink } from 'react-router-dom';
 import { fetchWithCSRF } from '../lib/csrfClient.js';
 import DevisWizard from '../components/Finance/DevisWizard.jsx';
-import { printHtml } from '../lib/quoteTemplate.js';
+import { printHtml, renderTemplate, computeTotals, preloadDefaultLogo, DEFAULT_TEMPLATE } from '../lib/quoteTemplate.js';
+import { HISTORY_PORTFOLIOS, HISTORY_CLIENTS, HISTORY_DOCUMENTS } from '../data/historicalDocuments.js';
 import { getStatusMeta, getDocStatus, FOLLOW_UP, INVOICE_STATUSES, QUOTE_STATUSES } from '../lib/financeStatuses.js';
 
 const TYPES = {
@@ -29,6 +30,7 @@ const NAV = [
 
 const eur = (n) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n || 0);
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
+const normalizeKey = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 const api = async (path, options = {}) => {
   const res = await fetchWithCSRF(path, {
@@ -382,6 +384,7 @@ export default function ClientsPortfolio() {
   const [docTypeFilter, setDocTypeFilter] = useState('');
   const [docClientFilter, setDocClientFilter] = useState('');
   const [showArchived, setShowArchived] = useState(false);
+  const [importing, setImporting] = useState(false);
   const navDrawer = useDisclosure();
   const clientModal = useDisclosure();
   const portfolioModal = useDisclosure();
@@ -421,6 +424,74 @@ export default function ClientsPortfolio() {
       load();
     } catch (e) {
       toast({ status: 'error', title: 'Import impossible', description: e.message });
+    }
+  };
+
+  const importHistory = async () => {
+    if (!window.confirm(`Importer ${HISTORY_DOCUMENTS.length} devis/factures historiques (2025-2026) avec leurs clients et portefeuilles ? Les documents déjà présents (même type et numéro) sont ignorés.`)) return;
+    setImporting(true);
+    try {
+      await preloadDefaultLogo();
+      const portfolioIds = new Map(portfolios.map((p) => [p.name.trim().toLowerCase(), p.id]));
+      for (const p of HISTORY_PORTFOLIOS) {
+        if (!portfolioIds.has(p.name.toLowerCase())) {
+          const saved = await api('/api/finance/portfolios', { method: 'POST', body: JSON.stringify(p) });
+          portfolioIds.set(p.name.toLowerCase(), saved.id);
+        }
+      }
+      const clientIds = new Map(clients.map((c) => [normalizeKey(c.company || c.name), c.id]));
+      const clientRows = {};
+      for (const [key, c] of Object.entries(HISTORY_CLIENTS)) {
+        clientRows[key] = c;
+        let id = clientIds.get(normalizeKey(c.name));
+        if (!id) {
+          const contact = c.contact || {};
+          const saved = await api('/api/finance/clients', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: c.name, type: c.type, status: 'ACTIVE', address: c.address, portfolioId: portfolioIds.get(c.portfolio.toLowerCase()) || null,
+              email: contact.email || null, phone: contact.phone || null, contacts: c.contact ? [{ ...contact, role: '' }] : []
+            })
+          });
+          id = saved.id;
+          clientIds.set(normalizeKey(c.name), id);
+        }
+        clientRows[key] = { ...c, id };
+      }
+      const existing = new Set(documents.map((d) => `${d.type}|${d.number}`));
+      let created = 0;
+      let skipped = 0;
+      for (const d of HISTORY_DOCUMENTS) {
+        if (existing.has(`${d.type}|${d.number}`)) { skipped += 1; continue; }
+        const c = clientRows[d.client];
+        const contact = d.contact || c.contact || {};
+        const totals = computeTotals(d.pricing);
+        const doc = {
+          type: d.type, number: d.number, title: d.title, date: d.date, dueDate: d.dueDate || '',
+          clientName: contact.name || '', clientCompany: c.name, clientAddress: c.address || '',
+          clientContacts: [contact.email, contact.phone].filter(Boolean).join(' · '),
+          paymentTerms: d.paymentTerms || '30', notes: d.notes || '', pricing: d.pricing, sourceQuoteNumber: d.sourceQuote || ''
+        };
+        await api('/api/finance/documents', {
+          method: 'POST',
+          body: JSON.stringify({
+            type: d.type, number: d.number, title: d.title, date: d.date, dueDate: d.dueDate || null,
+            amountExcludingTax: totals.netHT, taxRate: 0, taxAmount: 0, amount: totals.total,
+            destinataireName: doc.clientName || null, destinataireSociete: c.name, destinataireAdresse: c.address || null,
+            destinataireContacts: doc.clientContacts || null, clientId: c.id, notes: doc.notes || null, paymentTerms: doc.paymentTerms,
+            pricingData: JSON.stringify(d.pricing), htmlContent: renderTemplate(DEFAULT_TEMPLATE, doc),
+            historical: true, status: d.status, amountPaid: d.status === 'PAID' ? totals.total : 0
+          })
+        });
+        created += 1;
+      }
+      toast({ status: 'success', title: 'Historique importé', description: `${created} document(s) créé(s), ${skipped} déjà présent(s).` });
+      load();
+    } catch (e) {
+      toast({ status: 'error', title: 'Import de l’historique interrompu', description: e.message });
+      load();
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -793,7 +864,9 @@ export default function ClientsPortfolio() {
         <Tooltip label="Crée les fiches clients à partir des devis et factures existants (sans doublons)">
           <Button leftIcon={<FiDownload />} variant="outline" onClick={importExisting}>Importer depuis les documents</Button>
         </Tooltip>
-        <Button leftIcon={<FiPlus />} colorScheme="blue" onClick={() => { setEditingClient(null); clientModal.onOpen(); }}>Nouveau client</Button>
+        <Tooltip label="Recrée les devis et factures 2025-2026 issus des PDF, rattachés à des clients et portefeuilles">
+          <Button leftIcon={<FiDownload />} variant="outline" isLoading={importing} onClick={importHistory}>Importer l’historique</Button>
+        </Tooltip>
       </HStack>
       <Card bg={cardBg} variant="outline">
         <CardBody overflowX="auto">
