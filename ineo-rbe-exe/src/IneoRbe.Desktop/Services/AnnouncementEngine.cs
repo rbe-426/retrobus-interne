@@ -201,6 +201,7 @@ namespace IneoRbe.Desktop.Services
 
         private static string CityOf(ConsoleStop stop)
         {
+            if (!string.IsNullOrEmpty(stop.SpokenCity)) return stop.SpokenCity.Trim();
             if (!string.IsNullOrEmpty(stop.City)) return stop.City.Trim();
             var label = stop.Label ?? string.Empty;
             var cut = label.IndexOf(" – ", StringComparison.Ordinal);

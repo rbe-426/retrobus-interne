@@ -20,6 +20,7 @@ namespace IneoRbe.Desktop.Services
         [DataMember(Name = "label")] public string Label { get; set; }
         // Texte lu par la voix à la place du nom d'arrêt (prononciation) ; l'affichage n'est pas modifié.
         [DataMember(Name = "spoken")] public string Spoken { get; set; }
+        [DataMember(Name = "spokenCity")] public string SpokenCity { get; set; }
         [DataMember(Name = "scheduledTime")] public string ScheduledTime { get; set; }
         [DataMember(Name = "lat")] public double Lat { get; set; }
         [DataMember(Name = "lng")] public double Lng { get; set; }
