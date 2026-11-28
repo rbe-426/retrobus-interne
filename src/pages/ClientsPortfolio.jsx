@@ -2,14 +2,15 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box, Container, Heading, Text, HStack, VStack, Button, Input, Select, Textarea, Badge, SimpleGrid,
   Card, CardBody, FormControl, FormLabel, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody,
-  ModalFooter, ModalCloseButton, Flex, Icon, Drawer, DrawerOverlay, DrawerContent, DrawerBody, Table, Thead, Tbody, Tr, Th, Td, IconButton, Stat, StatLabel, StatNumber,
+  ModalFooter, ModalCloseButton, Menu, MenuButton, MenuList, MenuItem, MenuDivider, MenuOptionGroup, MenuItemOption, StatHelpText, Flex, Icon, Drawer, DrawerOverlay, DrawerContent, DrawerBody, Table, Thead, Tbody, Tr, Th, Td, IconButton, Stat, StatLabel, StatNumber,
   Spinner, Tag, TagLabel, useDisclosure, useToast, useColorModeValue, InputGroup, InputLeftElement, Divider, Tooltip
 } from '@chakra-ui/react';
-import { FiPlus, FiSearch, FiTrash2, FiDownload, FiFileText, FiFolder, FiEdit2, FiMenu, FiBriefcase, FiUsers, FiLayers } from 'react-icons/fi';
+import { FiPlus, FiSearch, FiTrash2, FiDownload, FiFileText, FiFolder, FiEdit2, FiMenu, FiArchive, FiMoreHorizontal, FiPrinter, FiBriefcase, FiUsers, FiLayers, FiChevronDown, FiActivity, FiAlertCircle } from 'react-icons/fi';
 import { Link as RouterLink } from 'react-router-dom';
 import { fetchWithCSRF } from '../lib/csrfClient.js';
 import DevisWizard from '../components/Finance/DevisWizard.jsx';
-import { getStatusMeta } from '../lib/financeStatuses.js';
+import { printHtml } from '../lib/quoteTemplate.js';
+import { getStatusMeta, getDocStatus, FOLLOW_UP, INVOICE_STATUSES, QUOTE_STATUSES } from '../lib/financeStatuses.js';
 
 const TYPES = {
   ENTREPRISE: 'Entreprise', COLLECTIVITE: 'Collectivité', ASSOCIATION: 'Association',
@@ -20,6 +21,7 @@ const STATUS_COLORS = { PROSPECT: 'orange', ACTIVE: 'green', INACTIVE: 'gray' };
 const PORTFOLIO_COLORS = ['blue', 'green', 'purple', 'orange', 'red', 'teal', 'pink', 'cyan'];
 
 const NAV = [
+  { id: 'overview', label: 'Synthèse', description: 'Vue d\'ensemble CRM', icon: FiActivity },
   { id: 'documents', label: 'Devis & factures', description: 'Tous les documents', icon: FiFileText },
   { id: 'clients', label: 'Clients', description: 'Fiches et suivi', icon: FiUsers },
   { id: 'portfolios', label: 'Portefeuilles', description: 'Regroupements de clients', icon: FiLayers }
@@ -189,7 +191,7 @@ function PortfolioModal({ isOpen, onClose, portfolio, onSaved }) {
   );
 }
 
-function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument }) {
+function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument, onStatusChange }) {
   const [docs, setDocs] = useState(null);
   useEffect(() => {
     if (!client) return;
@@ -199,6 +201,13 @@ function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument }) {
   if (!client) return null;
   const s = client.stats;
   const portfolio = portfolios.find((p) => p.id === client.portfolioId);
+  const list = docs || [];
+  const quotes = list.filter((d) => d.type === 'QUOTE');
+  const sentQuotes = quotes.filter((d) => getDocStatus(d) !== 'DRAFT');
+  const wonQuotes = quotes.filter((d) => ['ACCEPTED', 'DEPOSIT_PAID'].includes(getDocStatus(d)));
+  const acceptance = sentQuotes.length ? Math.round((wonQuotes.length / sentQuotes.length) * 100) : null;
+  const average = s.quotes ? s.quotedTotal / s.quotes : 0;
+  const overdue = list.filter((d) => d.type === 'INVOICE' && ['SENT', 'PENDING_PAYMENT', 'DEPOSIT_PAID'].includes(getDocStatus(d)) && d.dueDate && new Date(d.dueDate) < new Date());
   return (
     <Modal isOpen onClose={onClose} size="4xl" scrollBehavior="inside">
       <ModalOverlay />
@@ -220,6 +229,12 @@ function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument }) {
             <Stat><StatLabel>En attente</StatLabel><StatNumber fontSize="lg" color={s.outstanding > 0 ? 'orange.500' : undefined}>{eur(s.outstanding)}</StatNumber></Stat>
             <Stat><StatLabel>Dernière activité</StatLabel><StatNumber fontSize="lg">{fmtDate(s.lastActivity)}</StatNumber></Stat>
           </SimpleGrid>
+          <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3} mb={4} p={3} bg="gray.50" borderRadius="md">
+            <Stat size="sm"><StatLabel>Devis / Factures</StatLabel><StatNumber fontSize="md">{s.quotes} / {s.invoices}</StatNumber></Stat>
+            <Stat size="sm"><StatLabel>Panier moyen (devis)</StatLabel><StatNumber fontSize="md">{eur(average)}</StatNumber></Stat>
+            <Stat size="sm"><StatLabel>Taux d'acceptation</StatLabel><StatNumber fontSize="md">{acceptance === null ? '—' : `${acceptance} %`}</StatNumber></Stat>
+            <Stat size="sm"><StatLabel>Factures en retard</StatLabel><StatNumber fontSize="md" color={overdue.length ? 'red.500' : undefined}>{overdue.length}</StatNumber></Stat>
+          </SimpleGrid>
           <VStack align="stretch" spacing={1} mb={4} fontSize="sm">
             {client.address && <Text whiteSpace="pre-line">{client.address}</Text>}
             {(client.email || client.phone) && <Text>{[client.email, client.phone].filter(Boolean).join(' · ')}</Text>}
@@ -240,14 +255,24 @@ function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument }) {
                     <Td>{d.title}</Td>
                     <Td>{fmtDate(d.date)}</Td>
                     <Td isNumeric>{eur(d.amount)}</Td>
-                    <Td><Badge colorScheme={getStatusMeta(d).color} variant="subtle">{getStatusMeta(d).label}</Badge></Td>
+                    <Td onClick={(e) => e.stopPropagation()}>
+                      <Menu>
+                        <MenuButton as={Button} size="xs" variant="ghost" colorScheme={getStatusMeta(d).color} rightIcon={<FiChevronDown />}>{getStatusMeta(d).label}</MenuButton>
+                        <MenuList>
+                          {FOLLOW_UP[d.type === 'INVOICE' ? 'INVOICE' : 'QUOTE'].map((code) => (
+                            <MenuItem key={code} onClick={() => onStatusChange(d, code, () => setDocs((cur) => (cur || []).map((x) => (x.id === d.id ? { ...x, [d.type === 'INVOICE' ? 'invoiceStatus' : 'quoteStatus']: code } : x))))}>
+                              {(d.type === 'INVOICE' ? INVOICE_STATUSES : QUOTE_STATUSES)[code]?.label || code}
+                            </MenuItem>
+                          ))}
+                        </MenuList>
+                      </Menu>
+                    </Td>
                   </Tr>
                 ))}
               </Tbody>
             </Table>
           )}
-          <Text fontSize="xs" color="gray.500" mt={2}>L'édition, l'envoi et le suivi d'un document existant se font depuis la gestion financière.</Text>
-        </ModalBody>
+                  </ModalBody>
         <ModalFooter gap={2}>
           <Button leftIcon={<FiEdit2 />} variant="outline" onClick={() => onEdit(client)}>Modifier la fiche</Button>
           <Button leftIcon={<FiFileText />} colorScheme="blue" variant="outline" onClick={() => onNewDocument(client, 'QUOTE')}>Nouveau devis</Button>
@@ -272,10 +297,11 @@ export default function ClientsPortfolio() {
   const [editingClient, setEditingClient] = useState(null);
   const [editingPortfolio, setEditingPortfolio] = useState(null);
   const [wizard, setWizard] = useState({ open: false, client: null, type: 'QUOTE', doc: null });
-  const [section, setSection] = useState('documents');
+  const [section, setSection] = useState('overview');
   const [documents, setDocuments] = useState([]);
   const [docTypeFilter, setDocTypeFilter] = useState('');
   const [docClientFilter, setDocClientFilter] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const navDrawer = useDisclosure();
   const clientModal = useDisclosure();
   const portfolioModal = useDisclosure();
@@ -382,19 +408,56 @@ export default function ClientsPortfolio() {
     load();
   };
 
+  const changeStatus = async (doc, status, reload = true) => {
+    try {
+      await api(`/api/finance/documents/${encodeURIComponent(doc.id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      toast({ status: 'success', title: 'Statut mis à jour' });
+      setDocuments((cur) => cur.map((x) => (x.id === doc.id ? { ...x, [doc.type === 'INVOICE' ? 'invoiceStatus' : 'quoteStatus']: status } : x)));
+      if (reload) load();
+    } catch (e) {
+      toast({ status: 'error', title: 'Changement de statut impossible', description: e.message });
+    }
+  };
+  const printDocument = (doc) => {
+    if (doc.htmlContent) printHtml(doc.htmlContent);
+    else if (doc.documentUrl) window.open(doc.documentUrl, '_blank', 'noopener');
+    else toast({ status: 'info', title: 'Aucun document généré', description: 'Modifiez le document pour générer son aperçu.' });
+  };
+
+  const archiveDocument = async (doc, archived) => {
+    try {
+      await api(`/api/finance/documents/${encodeURIComponent(doc.id)}/archive`, { method: 'PATCH', body: JSON.stringify({ archived }) });
+      toast({ status: 'success', title: archived ? 'Document archivé' : 'Document restauré' });
+      load();
+    } catch (e) {
+      toast({ status: 'error', title: 'Archivage impossible', description: e.message });
+    }
+  };
+
+  const deleteDocument = async (doc) => {
+    if (!window.confirm('Supprimer définitivement ce document ? (Vous pouvez aussi l\'archiver)')) return;
+    try {
+      await api(`/api/finance/documents/${encodeURIComponent(doc.id)}`, { method: 'DELETE' });
+      toast({ status: 'success', title: 'Document supprimé' });
+      load();
+    } catch (e) {
+      toast({ status: 'error', title: 'Suppression impossible', description: e.message });
+    }
+  };
   const portfolioName = (id) => portfolios.find((p) => p.id === id);
 
   const filteredDocs = useMemo(() => {
     const q = query.trim().toLowerCase();
     return documents.filter((d) => {
+      if (!!d.archived !== showArchived) return false;
       if (docTypeFilter && d.type !== docTypeFilter) return false;
       if (docClientFilter === '__none__' ? d.clientId : docClientFilter && d.clientId !== docClientFilter) return false;
       if (!q) return true;
       return [d.number, d.title, d.destinataireName, d.destinataireSociete].some((v) => String(v || '').toLowerCase().includes(q));
     });
-  }, [documents, query, docTypeFilter, docClientFilter]);
+  }, [documents, query, docTypeFilter, docClientFilter, showArchived]);
 
-  const openWizard = (patch) => setWizard({ open: true, client: null, type: 'QUOTE', doc: null, ...patch });
+  const openWizard = (patch) => setWizard({ open: true, client: null, type: 'QUOTE', doc: null, sourceQuote: null, ...patch });
   const current = NAV.find((n) => n.id === section);
 
   const nav = (
@@ -440,35 +503,85 @@ export default function ClientsPortfolio() {
 
   const documentsSection = (
     <VStack align="stretch" spacing={4}>
-      <HStack wrap="wrap" spacing={3}>
+      <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
+        <Card bg={cardBg} variant="outline"><CardBody>
+          <Stat size="sm"><StatLabel>Devis totaux</StatLabel><StatNumber>{documents.filter((d) => d.type === 'QUOTE').length}</StatNumber>
+            <StatHelpText>{documents.filter((d) => d.type === 'QUOTE' && d.quoteStatus === 'ACCEPTED').length} acceptés</StatHelpText></Stat>
+        </CardBody></Card>
+        <Card bg={cardBg} variant="outline"><CardBody>
+          <Stat size="sm"><StatLabel>Factures totales</StatLabel><StatNumber>{documents.filter((d) => d.type === 'INVOICE').length}</StatNumber>
+            <StatHelpText>{documents.filter((d) => d.type === 'INVOICE' && d.invoiceStatus === 'PAID').length} payées</StatHelpText></Stat>
+        </CardBody></Card>
+        <Card bg={cardBg} variant="outline"><CardBody>
+          <Stat size="sm"><StatLabel>CA devis acceptés</StatLabel>
+            <StatNumber>{eur(documents.filter((d) => d.type === 'QUOTE' && d.quoteStatus === 'ACCEPTED').reduce((s, d) => s + Number(d.amount || 0), 0))}</StatNumber>
+            <StatHelpText>En cours</StatHelpText></Stat>
+        </CardBody></Card>
+        <Card bg={cardBg} variant="outline"><CardBody>
+          <Stat size="sm"><StatLabel>CA factures</StatLabel>
+            <StatNumber>{eur(documents.filter((d) => d.type === 'INVOICE' && d.invoiceStatus === 'PAID').reduce((s, d) => s + Number(d.amount || 0), 0))}</StatNumber>
+            <StatHelpText color="green.500">Encaissé</StatHelpText></Stat>
+        </CardBody></Card>
+      </SimpleGrid>
+
+      <HStack wrap="wrap" spacing={2}>
         {searchBox('Rechercher un devis ou une facture…')}
-        <Select maxW="180px" bg={cardBg} placeholder="Devis et factures" value={docTypeFilter} onChange={(e) => setDocTypeFilter(e.target.value)}>
-          <option value="QUOTE">Devis</option>
-          <option value="INVOICE">Factures</option>
-        </Select>
-        <Select maxW="240px" bg={cardBg} placeholder="Tous les clients" value={docClientFilter} onChange={(e) => setDocClientFilter(e.target.value)}>
+        <Button size="sm" variant={docTypeFilter === '' ? 'solid' : 'outline'} colorScheme={docTypeFilter === '' ? 'rbe' : 'gray'} onClick={() => setDocTypeFilter('')}>Tous ({documents.length})</Button>
+        <Button size="sm" variant={docTypeFilter === 'QUOTE' ? 'solid' : 'outline'} colorScheme={docTypeFilter === 'QUOTE' ? 'blue' : 'gray'} onClick={() => setDocTypeFilter('QUOTE')}>Devis ({documents.filter((d) => d.type === 'QUOTE').length})</Button>
+        <Button size="sm" variant={docTypeFilter === 'INVOICE' ? 'solid' : 'outline'} colorScheme={docTypeFilter === 'INVOICE' ? 'purple' : 'gray'} onClick={() => setDocTypeFilter('INVOICE')}>Factures ({documents.filter((d) => d.type === 'INVOICE').length})</Button>
+        <Select maxW="220px" size="sm" bg={cardBg} placeholder="Tous les clients" value={docClientFilter} onChange={(e) => setDocClientFilter(e.target.value)}>
           <option value="__none__">Sans fiche client</option>
           {clients.map((c) => <option key={c.id} value={c.id}>{c.company || c.name}</option>)}
         </Select>
-        <Button leftIcon={<FiPlus />} colorScheme="blue" variant="outline" onClick={() => openWizard({ type: 'QUOTE' })}>Nouveau devis</Button>
-        <Button leftIcon={<FiPlus />} colorScheme="purple" onClick={() => openWizard({ type: 'INVOICE' })}>Nouvelle facture</Button>
+        <Button size="sm" leftIcon={<FiArchive />} variant={showArchived ? 'solid' : 'outline'} colorScheme={showArchived ? 'orange' : 'gray'} onClick={() => setShowArchived((v) => !v)}>
+          {showArchived ? 'Voir les documents actifs' : `Archivés (${documents.filter((d) => d.archived).length})`}
+        </Button>
+        <Button size="sm" ml="auto" leftIcon={<FiPlus />} colorScheme="rbe" onClick={() => openWizard({ type: 'QUOTE' })}>Nouveau devis</Button>
+        <Button size="sm" leftIcon={<FiPlus />} colorScheme="purple" onClick={() => openWizard({ type: 'INVOICE' })}>Nouvelle facture</Button>
       </HStack>
+
       <Card bg={cardBg} variant="outline">
-        <CardBody overflowX="auto">
-          {loading ? <Spinner /> : filteredDocs.length === 0 ? (
-            <Text color="gray.500" py={6} textAlign="center">Aucun document.</Text>
+        <CardBody p={0} overflowX="auto">
+          {loading ? <Box textAlign="center" p={8}><Spinner size="lg" /></Box> : filteredDocs.length === 0 ? (
+            <Text color="gray.500" py={8} textAlign="center">Aucun document.</Text>
           ) : (
-            <Table size="sm">
-              <Thead><Tr><Th>N°</Th><Th>Objet</Th><Th>Client</Th><Th>Date</Th><Th isNumeric>Montant</Th><Th>Statut</Th></Tr></Thead>
+            <Table variant="simple" size="sm">
+              <Thead><Tr><Th>Type</Th><Th>Numéro</Th><Th>Titre</Th><Th>Client</Th><Th>Date</Th><Th isNumeric>Montant</Th><Th>Événement</Th><Th>Statut</Th></Tr></Thead>
               <Tbody>
                 {filteredDocs.map((d) => (
-                  <Tr key={d.id} cursor="pointer" _hover={{ bg: 'blackAlpha.50' }} onClick={() => openWizard({ doc: d, type: d.type })}>
-                    <Td><Badge colorScheme={d.type === 'INVOICE' ? 'purple' : 'blue'} mr={2}>{d.type === 'INVOICE' ? 'Facture' : 'Devis'}</Badge>{d.number}</Td>
-                    <Td maxW="280px"><Text noOfLines={1}>{d.title}</Text></Td>
-                    <Td>{d.destinataireSociete || d.destinataireName || '—'}{!d.clientId && <Tooltip label="Pas de fiche client : utilisez « Importer »"><Badge ml={2} colorScheme="orange">libre</Badge></Tooltip>}</Td>
+                  <Tr key={d.id} _hover={{ bg: 'blackAlpha.50' }}>
+                    <Td><Badge colorScheme={d.type === 'INVOICE' ? 'purple' : 'blue'}>{d.type === 'INVOICE' ? '📄 Facture' : '📝 Devis'}</Badge></Td>
+                    <Td fontWeight="medium">{d.number || '—'}</Td>
+                    <Td maxW="260px"><Text noOfLines={1}>{d.title || '—'}</Text></Td>
+                    <Td>{d.destinataireSociete || d.destinataireName || '—'}{!d.clientId && <Tooltip label="Pas de fiche client : utilisez « Importer » dans Clients"><Badge ml={2} colorScheme="orange">libre</Badge></Tooltip>}</Td>
                     <Td>{fmtDate(d.date)}</Td>
-                    <Td isNumeric>{eur(d.amount)}</Td>
-                    <Td><Badge colorScheme={getStatusMeta(d).color} variant="subtle">{getStatusMeta(d).label}</Badge></Td>
+                    <Td isNumeric fontWeight="bold">{eur(d.amount)}</Td>
+                    <Td>{d.eventId ? <Badge colorScheme="cyan">{d.eventId}</Badge> : <Text fontSize="sm" color="gray.500">—</Text>}</Td>
+                    <Td>
+                      <Menu>
+                        <MenuButton as={Button} size="xs" variant="ghost" colorScheme={getStatusMeta(d).color} rightIcon={<FiChevronDown />}>
+                          <Badge colorScheme={getStatusMeta(d).color} variant="subtle">{getStatusMeta(d).label}</Badge>
+                        </MenuButton>
+                        <MenuList>
+                          <MenuItem icon={<FiEdit2 />} onClick={() => openWizard({ doc: d, type: d.type })}>Modifier</MenuItem>
+                          {d.type === 'QUOTE' && (
+                            <MenuItem icon={<FiFileText />} onClick={() => openWizard({ sourceQuote: d, type: 'INVOICE' })}>Créer la facture</MenuItem>
+                          )}
+                          <MenuItem icon={<FiPrinter />} onClick={() => printDocument(d)}>Imprimer / PDF</MenuItem>
+                          <MenuDivider />
+                          <MenuOptionGroup title="Suivi" type="radio" value={getDocStatus(d)}>
+                            {FOLLOW_UP[d.type === 'INVOICE' ? 'INVOICE' : 'QUOTE'].map((code) => (
+                              <MenuItemOption key={code} value={code} onClick={() => changeStatus(d, code)}>
+                                {(d.type === 'INVOICE' ? INVOICE_STATUSES : QUOTE_STATUSES)[code]?.label || code}
+                              </MenuItemOption>
+                            ))}
+                          </MenuOptionGroup>
+                          <MenuDivider />
+                          <MenuItem icon={<FiArchive />} onClick={() => archiveDocument(d, !d.archived)}>{d.archived ? 'Restaurer' : 'Archiver'}</MenuItem>
+                          <MenuItem icon={<FiTrash2 />} color="red.500" onClick={() => deleteDocument(d)}>Supprimer</MenuItem>
+                        </MenuList>
+                      </Menu>
+                    </Td>
                   </Tr>
                 ))}
               </Tbody>
@@ -476,9 +589,101 @@ export default function ClientsPortfolio() {
           )}
         </CardBody>
       </Card>
-      <Text fontSize="xs" color="gray.500">Le suivi (statuts, paiements, envoi) reste disponible dans la gestion financière.</Text>
     </VStack>
   );
+
+  const overviewSection = (() => {
+    const live = documents.filter((d) => !d.archived);
+    const sum = (arr) => arr.reduce((acc, d) => acc + Number(d.amount || 0), 0);
+    const totals = clients.reduce((a, c) => ({
+      quoted: a.quoted + c.stats.quotedTotal, invoiced: a.invoiced + c.stats.invoicedTotal,
+      paid: a.paid + c.stats.paidTotal, outstanding: a.outstanding + c.stats.outstanding
+    }), { quoted: 0, invoiced: 0, paid: 0, outstanding: 0 });
+    const pipeline = live.filter((d) => d.type === 'QUOTE' && ['SENT', 'RENEGOTIATED'].includes(getDocStatus(d)));
+    const toCollect = live.filter((d) => d.type === 'INVOICE' && ['SENT', 'PENDING_PAYMENT', 'DEPOSIT_PAID'].includes(getDocStatus(d)));
+    const late = toCollect.filter((d) => d.dueDate && new Date(d.dueDate) < new Date());
+    const top = [...clients].sort((a, b) => b.stats.invoicedTotal - a.stats.invoicedTotal).slice(0, 5);
+    const recent = [...live].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)).slice(0, 6);
+    const inactiveSoon = clients.filter((c) => c.status === 'ACTIVE' && c.stats.lastActivity && (Date.now() - new Date(c.stats.lastActivity).getTime()) > 180 * 86400000);
+    const byStatus = Object.keys(STATUSES).map((k) => ({ k, n: clients.filter((c) => c.status === k).length }));
+    const clientName = (id, d) => { const c = clients.find((x) => x.id === id); return c ? (c.company || c.name) : (d.destinataireSociete || d.destinataireName || '—'); };
+    const box = (title, children, extra) => (
+      <Card bg={cardBg} variant="outline"><CardBody>
+        <HStack justify="space-between" mb={3}><Heading size="sm">{title}</Heading>{extra}</HStack>
+        {children}
+      </CardBody></Card>
+    );
+    return (
+      <VStack align="stretch" spacing={5}>
+        <SimpleGrid columns={{ base: 2, md: 3, xl: 6 }} spacing={3}>
+          {[
+            ['Clients', clients.length, byStatus.map((b) => `${b.n} ${STATUSES[b.k].toLowerCase()}`).join(' · ')],
+            ['Devisé', eur(totals.quoted), `${live.filter((d) => d.type === 'QUOTE').length} devis`],
+            ['Facturé', eur(totals.invoiced), `${live.filter((d) => d.type === 'INVOICE').length} factures`],
+            ['Encaissé', eur(totals.paid), totals.invoiced ? `${Math.round((totals.paid / totals.invoiced) * 100)} % du facturé` : '—'],
+            ['En attente', eur(totals.outstanding), `${toCollect.length} facture(s) à suivre`],
+            ['Pipeline devis', eur(sum(pipeline)), `${pipeline.length} devis en négociation`]
+          ].map(([label, value, help]) => (
+            <Card key={label} bg={cardBg} variant="outline"><CardBody>
+              <Stat size="sm"><StatLabel>{label}</StatLabel><StatNumber fontSize="xl" color={label === 'En attente' && totals.outstanding > 0 ? 'orange.500' : undefined}>{value}</StatNumber><StatHelpText mb={0}>{help}</StatHelpText></Stat>
+            </CardBody></Card>
+          ))}
+        </SimpleGrid>
+
+        <SimpleGrid columns={{ base: 1, xl: 2 }} spacing={4}>
+          {box('Meilleurs clients', top.length === 0 ? <Text color="gray.500" fontSize="sm">Aucun client. Utilisez « Importer depuis les documents ».</Text> : (
+            <VStack align="stretch" spacing={2}>
+              {top.map((c) => (
+                <HStack key={c.id} justify="space-between" cursor="pointer" _hover={{ bg: 'gray.50' }} p={2} borderRadius="md" onClick={() => setSelected(c)}>
+                  <Box minW={0}><Text fontWeight="600" noOfLines={1}>{c.company || c.name}</Text><Text fontSize="xs" color="gray.500">{c.stats.quotes} devis · {c.stats.invoices} factures</Text></Box>
+                  <Box textAlign="right"><Text fontWeight="700">{eur(c.stats.invoicedTotal)}</Text>{c.stats.outstanding > 0 && <Text fontSize="xs" color="orange.500">{eur(c.stats.outstanding)} en attente</Text>}</Box>
+                </HStack>
+              ))}
+            </VStack>
+          ), <Button size="xs" variant="link" onClick={() => setSection('clients')}>Tous les clients</Button>)}
+
+          {box('À encaisser', toCollect.length === 0 ? <Text color="gray.500" fontSize="sm">Aucune facture en attente.</Text> : (
+            <VStack align="stretch" spacing={2}>
+              {toCollect.slice(0, 6).map((d) => (
+                <HStack key={d.id} justify="space-between" p={2} borderRadius="md" bg={late.includes(d) ? 'red.50' : undefined}>
+                  <Box minW={0}><Text fontWeight="600" noOfLines={1}>{d.number} · {clientName(d.clientId, d)}</Text><Text fontSize="xs" color="gray.500">Échéance {fmtDate(d.dueDate)}</Text></Box>
+                  <HStack><Badge colorScheme={getStatusMeta(d).color}>{getStatusMeta(d).label}</Badge><Text fontWeight="700">{eur(d.amount)}</Text></HStack>
+                </HStack>
+              ))}
+            </VStack>
+          ), late.length > 0 ? <Badge colorScheme="red"><HStack spacing={1}><FiAlertCircle /><span>{late.length} en retard</span></HStack></Badge> : null)}
+
+          {box('Devis en cours de négociation', pipeline.length === 0 ? <Text color="gray.500" fontSize="sm">Aucun devis envoyé en attente de réponse.</Text> : (
+            <VStack align="stretch" spacing={2}>
+              {pipeline.slice(0, 6).map((d) => (
+                <HStack key={d.id} justify="space-between" p={2}>
+                  <Box minW={0}><Text fontWeight="600" noOfLines={1}>{d.number} · {clientName(d.clientId, d)}</Text><Text fontSize="xs" color="gray.500" noOfLines={1}>{d.title}</Text></Box>
+                  <Text fontWeight="700">{eur(d.amount)}</Text>
+                </HStack>
+              ))}
+            </VStack>
+          ))}
+
+          {box('Activité récente', recent.length === 0 ? <Text color="gray.500" fontSize="sm">Aucune activité.</Text> : (
+            <VStack align="stretch" spacing={2}>
+              {recent.map((d) => (
+                <HStack key={d.id} justify="space-between" p={2}>
+                  <Box minW={0}><Text fontWeight="600" noOfLines={1}>{d.type === 'INVOICE' ? 'Facture' : 'Devis'} {d.number} · {clientName(d.clientId, d)}</Text><Text fontSize="xs" color="gray.500">{fmtDate(d.date)}</Text></Box>
+                  <Badge colorScheme={getStatusMeta(d).color}>{getStatusMeta(d).label}</Badge>
+                </HStack>
+              ))}
+            </VStack>
+          ), <Button size="xs" variant="link" onClick={() => setSection('documents')}>Tous les documents</Button>)}
+        </SimpleGrid>
+
+        {inactiveSoon.length > 0 && box('Clients à relancer (aucune activité depuis 6 mois)', (
+          <HStack wrap="wrap" spacing={2}>
+            {inactiveSoon.map((c) => <Tag key={c.id} cursor="pointer" onClick={() => setSelected(c)}><TagLabel>{c.company || c.name} · {fmtDate(c.stats.lastActivity)}</TagLabel></Tag>)}
+          </HStack>
+        ))}
+      </VStack>
+    );
+  })();
 
   const clientsSection = (
     <VStack align="stretch" spacing={4}>
@@ -590,7 +795,7 @@ export default function ClientsPortfolio() {
           </Box>
         </Flex>
         <Box p={{ base: 4, md: 6 }} maxW="1440px">
-          {section === 'documents' ? documentsSection : section === 'clients' ? clientsSection : portfoliosSection}
+          {section === 'overview' ? overviewSection : section === 'documents' ? documentsSection : section === 'clients' ? clientsSection : portfoliosSection}
         </Box>
       </Box>
 
@@ -598,8 +803,9 @@ export default function ClientsPortfolio() {
         client={selected}
         portfolios={portfolios}
         onClose={() => setSelected(null)}
-        onEdit={(c) => { setEditingClient(c); clientModal.onOpen(); }}
+        onEdit={(c) => { setSelected(null); setEditingClient(c); clientModal.onOpen(); }}
         onNewDocument={(c, type) => { setSelected(null); openWizard({ client: c, type }); }}
+        onStatusChange={async (d, code, done) => { await changeStatus(d, code, false); done(); }}
       />
       <ClientModal isOpen={clientModal.isOpen} onClose={clientModal.onClose} client={editingClient} portfolios={portfolios} onSaved={load} />
       <PortfolioModal isOpen={portfolioModal.isOpen} onClose={portfolioModal.onClose} portfolio={portfolioModal.isOpen ? editingPortfolio : null} onSaved={load} />
@@ -610,6 +816,7 @@ export default function ClientsPortfolio() {
         initialType={wizard.type}
         initialClient={wizard.client}
         editingDocument={wizard.doc}
+        sourceQuote={wizard.sourceQuote}
         documents={documents}
       />
     </Flex>
