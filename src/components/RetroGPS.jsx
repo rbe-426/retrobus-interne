@@ -23,6 +23,10 @@ export default function RetroGPS() {
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState('routes');
   const [selectedRoute, setSelectedRoute] = useState(null);
+  const [routeInfo, setRouteInfo] = useState(null);
+  const [focusedStop, setFocusedStop] = useState(null);
+  const [hoveredStop, setHoveredStop] = useState(null);
+  const highlightedStop = hoveredStop ?? focusedStop;
   
   const [formData, setFormData] = useState({
     name: '',
@@ -118,6 +122,20 @@ export default function RetroGPS() {
     } catch (err) {
       toast({ title: 'Erreur', description: err.message, status: 'error' });
     }
+  };
+
+  const applySuggestion = (suggestion) => {
+    const action = suggestion.action;
+    if (!action) return;
+    const renumber = (list) => list.map((wp, order) => ({ ...wp, order }));
+    setFormData((prev) => {
+      const sorted = [...prev.waypoints].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      if (action.type === 'snap') return { ...prev, waypoints: renumber(sorted.map((wp, i) => (i === action.index ? { ...wp, lat: action.lat, lng: action.lng } : wp))) };
+      if (action.type === 'remove') return { ...prev, waypoints: renumber(sorted.filter((_, i) => i !== action.index)) };
+      if (action.type === 'reorder') return { ...prev, waypoints: renumber(action.order.map((i) => sorted[i])) };
+      return prev;
+    });
+    setHoveredStop(null);
   };
 
   const getStats = (route) => {
@@ -307,11 +325,46 @@ export default function RetroGPS() {
                     <Box p={3} bg="gray.50" borderRadius="md" maxH="200px" overflow="auto">
                       <Text fontWeight="bold" mb={2}>Waypoints ({formData.waypoints.length}):</Text>
                       {formData.waypoints.map((wp, i) => (
-                        <HStack key={i} p={2} bg="white" borderRadius="md" mb={1} justify="space-between">
+                        <HStack key={i} p={2} bg={highlightedStop === i ? 'yellow.100' : 'white'} borderRadius="md" mb={1} justify="space-between" cursor="pointer" onClick={() => setFocusedStop(i)}>
                           <Text fontSize="sm">{i+1}. <strong>{wp.name}</strong> - {wp.lat.toFixed(4)}, {wp.lng.toFixed(4)} (+{wp.stopTime}min)</Text>
                           <Button size="xs" colorScheme="red" variant="ghost" onClick={() => handleRemoveWaypoint(i)}>✕</Button>
                         </HStack>
                       ))}
+                    </Box>
+                  )}
+
+                  {formData.waypoints.length >= 2 && (
+                    <Box>
+                      <RouteMap
+                        height="360px"
+                        analyze
+                        highlightedIndex={highlightedStop}
+                        onHighlight={setFocusedStop}
+                        onRouteComputed={setRouteInfo}
+                        route={{ waypoints: formData.waypoints, maxLength: formData.maxLength, maxHeight: formData.maxHeight, maxWeight: formData.maxWeight }}
+                      />
+                      {routeInfo?.suggestions?.length > 0 && (
+                        <Box mt={3} border="1px solid" borderColor="gray.200" borderRadius="md" p={3}>
+                          <Text fontWeight="bold" mb={2}>Contrôles et optimisations proposés</Text>
+                          <VStack align="stretch" spacing={2}>
+                            {routeInfo.suggestions.map((s) => (
+                              <HStack
+                                key={s.id}
+                                justify="space-between"
+                                align="start"
+                                p={2}
+                                borderRadius="md"
+                                bg={s.severity === 'error' ? 'red.50' : s.severity === 'warning' ? 'orange.50' : 'blue.50'}
+                                onMouseEnter={() => s.stopIndexes.length && setHoveredStop(s.stopIndexes[0])}
+                                onMouseLeave={() => setHoveredStop(null)}
+                              >
+                                <Text fontSize="sm">{s.message}</Text>
+                                {s.action && <Button size="xs" flexShrink={0} variant="outline" colorScheme="blue" onClick={() => applySuggestion(s)}>{s.action.label}</Button>}
+                              </HStack>
+                            ))}
+                          </VStack>
+                        </Box>
+                      )}
                     </Box>
                   )}
 
@@ -346,7 +399,13 @@ export default function RetroGPS() {
                       <Icon as={FiMap} color="purple.500" />
                       <Heading size="sm">Visualisation de l'itinéraire</Heading>
                     </HStack>
-                    <RouteMap route={selectedRoute} />
+                    <RouteMap route={selectedRoute} analyze onRouteComputed={setRouteInfo} />
+                    {routeInfo?.engine === 'bus' && routeInfo.totalKm > 0 && (
+                      <Text mt={2} fontSize="sm" color="gray.600">Distance et durée sur route en bus : {routeInfo.totalKm.toFixed(1)} km · {Math.round(routeInfo.totalTimeS / 60)} min</Text>
+                    )}
+                    {routeInfo?.suggestions?.map((s) => (
+                      <Text key={s.id} mt={1} fontSize="sm" color={s.severity === 'error' ? 'red.600' : 'orange.600'}>⚠ {s.message}</Text>
+                    ))}
                   </Box>
 
                   <Button colorScheme="gray" size="sm" w="100%" onClick={() => setSelectedRoute(null)}>Fermer la vue détails</Button>
