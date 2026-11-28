@@ -50,9 +50,6 @@ export const DEFAULT_TEMPLATE = {
       </td>
       <td style="padding-bottom:14px;text-align:right;vertical-align:middle;width:55%;">
         {{LOGO_DROITE}}
-        <div class="muted">Date : <strong style="color:#334155;">{{DATE}}</strong></div>
-        <div class="muted">{{ECHEANCE}}</div>
-        <div class="muted">{{REFERENCE_DEVIS}}</div>
       </td>
     </tr>
   </table>
@@ -81,7 +78,10 @@ export const DEFAULT_TEMPLATE = {
   </table>
 
   <div class="bloc-break" style="margin-bottom:14px;padding:10px 14px;border-radius:12px;background:#fff1f2;border-left:4px solid #f43f5e;">
-    <div class="lbl" style="color:#e11d48;font-size:13px;">{{TYPE_DOCUMENT}} N° {{NUM_DEVIS}}</div>
+    <table style="width:100%;"><tr>
+      <td class="lbl" style="color:#e11d48;font-size:13px;vertical-align:top;">{{TYPE_DOCUMENT}} N° {{NUM_DEVIS}}</td>
+      <td class="muted" style="text-align:right;vertical-align:top;line-height:1.5;">Date : <strong style="color:#334155;">{{DATE}}</strong><br/>{{ECHEANCE}}<br/>{{REFERENCE_DEVIS}}</td>
+    </tr></table>
     <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-top:2px;">{{OBJET}}</div>
     <div class="muted" style="margin-top:2px;">{{DATES_PRESTATION}}</div>
   </div>
@@ -202,7 +202,7 @@ export const preloadDefaultLogo = () => {
   if (defaultLogoDataUrl) return Promise.resolve(defaultLogoDataUrl);
   if (typeof window === 'undefined') return Promise.resolve(null);
   if (!defaultLogoPromise) {
-    defaultLogoPromise = fetch(DEFAULT_RBE_LOGO, { cache: 'force-cache' })
+    defaultLogoPromise = fetch(DEFAULT_RBE_LOGO, { cache: 'no-cache' })
       .then((response) => (response.ok ? response.blob() : Promise.reject(new Error('logo introuvable'))))
       .then((blob) => new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -215,8 +215,6 @@ export const preloadDefaultLogo = () => {
   }
   return defaultLogoPromise;
 };
-preloadDefaultLogo();
-
 let rightLogoDataUrl = null;
 const preloadRightLogo = () => {
   if (typeof window === 'undefined') return Promise.resolve(null);
@@ -232,6 +230,7 @@ const preloadRightLogo = () => {
     .catch(() => null);
 };
 preloadRightLogo();
+preloadDefaultLogo();
 
 // Remplace les anciennes URLs absolues du logo par défaut (HTML déjà enregistré)
 const inlineDefaultLogo = (html) => (defaultLogoDataUrl
@@ -344,13 +343,13 @@ export const renderTemplate = (template = {}, doc = {}) => {
   const resolvedLogo = logoSrc(template?.logoBig || template?.logoSmall || DEFAULT_RBE_LOGO);
 
   const logoImgHtml = resolvedLogo
-    ? `<img src="${escapeHtml(resolvedLogo)}" alt="Logo Association Rétro Bus Essonne" style="display:block;max-width:360px;max-height:84px;width:auto;height:auto;object-fit:contain;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><div style="display:none;font-size:18px;font-weight:800;color:#0f172a;">RétroBus Essonne</div>`
+    ? `<img src="${escapeHtml(resolvedLogo)}" alt="Logo Association Rétro Bus Essonne" style="display:block;max-width:100%;width:auto;height:auto;max-height:64px;object-fit:contain;box-sizing:border-box;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><div style="display:none;font-size:18px;font-weight:800;color:#0f172a;">RétroBus Essonne</div>`
     : `<div style="font-size:18px;font-weight:800;color:#0f172a;">RétroBus Essonne</div><div style="color:#64748b;font-size:11px;">« Parce que collectionner devient un sixième sens ! »</div>`;
 
   const data = {
     ...buildTemplateData(doc),
     LOGO_DROITE: rightLogoDataUrl
-      ? `<img src="${rightLogoDataUrl}" alt="" style="display:block;margin-left:auto;margin-bottom:6px;max-width:220px;max-height:64px;width:auto;height:auto;object-fit:contain;" />`
+      ? `<img src="${rightLogoDataUrl}" alt="" style="display:block;margin-left:auto;margin-bottom:6px;max-width:100%;max-height:56px;width:auto;height:auto;object-fit:contain;box-sizing:border-box;" />`
       : '',
     LOGO_IMG: logoImgHtml,
     BANDE_ENTETE: logoImgHtml,
