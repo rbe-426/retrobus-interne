@@ -208,38 +208,54 @@ namespace IneoRbe.Desktop.Services
 
         private static string PlaceOf(ConsoleStop stop)
         {
+            if (!string.IsNullOrEmpty(stop.Spoken)) return stop.Spoken.Trim();
             var label = stop.Label ?? string.Empty;
             var cut = label.IndexOf(" – ", StringComparison.Ordinal);
             return cut >= 0 ? label.Substring(cut + 3).Trim() : label;
         }
 
-        // Annonces du service en cours : ligne et prochain arrêt à la prise de service, puis à chaque arrêt desservi, terminus à la fin.
+        private bool _routePending;
+
+        // Annonces du service en cours : ligne à la prise de service, « prochain arrêt » à PreAnnounceMeters de l'arrêt (réglage Normes), terminus à la fin.
         // Indépendant de la diffusion GPS : la position vient de la console (ou de la simulation du Gestionnaire).
         public void PushServicePosition(double latitude, double longitude, ActiveRoute route)
         {
             Dispatch(() =>
             {
                 if (route == null) { _routeKey = null; return; }
-                if (_routeKey != route.Key) SetStatus("Service en cours : " + route.Line + " vers " + route.Destination + " (" + route.Stops.Count + " arrêts).");
                 var norm = _config.Norms != null ? _config.Norms.Tts : null;
                 var texts = norm != null && norm.Texts != null ? norm.Texts : new TtsTexts();
-                if (route.Key != _routeKey) { _routeKey = route.Key; _routeNext = route.StartIndex; _routeIntro = false; }
+                var preMeters = norm != null ? Math.Max(norm.PreAnnounceMeters, (int)ArriveMeters) : 150;
+                if (route.Key != _routeKey)
+                {
+                    _routeKey = route.Key; _routeNext = route.StartIndex; _routeIntro = false; _routePending = true;
+                    SetStatus("Service en cours : " + route.Line + " vers " + route.Destination + " (" + route.Stops.Count + " arrêts).");
+                }
                 var stops = route.Stops;
                 if (_routeNext >= stops.Count) return;
                 if (!_routeIntro)
                 {
                     _routeIntro = true;
                     Speak(TtsEngine.Fill(texts.Line, route.Line, route.Destination, string.Empty, string.Empty, route.Destination));
-                    if (DistanceMeters(latitude, longitude, stops[_routeNext].Lat, stops[_routeNext].Lng) > ArriveMeters)
-                        Speak(TtsEngine.Fill(texts.NextStop, route.Line, route.Destination, PlaceOf(stops[_routeNext]), string.Empty, CityOf(stops[_routeNext])));
                 }
                 var reached = -1;
                 for (var i = _routeNext; i < stops.Count; i++)
                     if (DistanceMeters(latitude, longitude, stops[i].Lat, stops[i].Lng) <= ArriveMeters) reached = i;
-                if (reached < 0) return;
-                _routeNext = reached + 1;
-                if (_routeNext >= stops.Count) Speak(TtsEngine.Fill(texts.Terminus, route.Line, route.Destination, PlaceOf(stops[reached]), string.Empty, CityOf(stops[reached])));
-                else Speak(TtsEngine.Fill(texts.NextStop, route.Line, route.Destination, PlaceOf(stops[_routeNext]), string.Empty, CityOf(stops[_routeNext])));
+                if (reached >= 0)
+                {
+                    _routeNext = reached + 1;
+                    _routePending = true;
+                    if (_routeNext >= stops.Count)
+                    {
+                        Speak(TtsEngine.Fill(texts.Terminus, route.Line, route.Destination, PlaceOf(stops[reached]), string.Empty, CityOf(stops[reached])));
+                        return;
+                    }
+                }
+                if (_routePending && (DistanceMeters(latitude, longitude, stops[_routeNext].Lat, stops[_routeNext].Lng) <= preMeters || (norm != null && norm.PreAnnounceMeters <= 0)))
+                {
+                    _routePending = false;
+                    Speak(TtsEngine.Fill(texts.NextStop, route.Line, route.Destination, PlaceOf(stops[_routeNext]), string.Empty, CityOf(stops[_routeNext])));
+                }
             });
         }
 

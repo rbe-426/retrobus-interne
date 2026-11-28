@@ -18,6 +18,7 @@ namespace IneoRbe.Planning
         public double Lat { get; set; }
         public double Lng { get; set; }
         public int? Offset { get; set; }
+        public string Spoken { get; set; }
     }
 
     public sealed class CourseRow
@@ -35,7 +36,7 @@ namespace IneoRbe.Planning
             var rows = new List<StopRow>();
             foreach (var stop in Json.List(line, key))
             {
-                rows.Add(new StopRow { City = Json.Str(stop, "city"), Label = Json.Str(stop, "label"), Lat = Json.Num(stop, "lat") ?? 0, Lng = Json.Num(stop, "lng") ?? 0, Offset = Json.Num(stop, "offset") == null ? (int?)null : (int)Json.Num(stop, "offset").Value });
+                rows.Add(new StopRow { City = Json.Str(stop, "city"), Label = Json.Str(stop, "label"), Lat = Json.Num(stop, "lat") ?? 0, Lng = Json.Num(stop, "lng") ?? 0, Spoken = Json.Str(stop, "spoken"), Offset = Json.Num(stop, "offset") == null ? (int?)null : (int)Json.Num(stop, "offset").Value });
             }
             return rows;
         }
@@ -58,6 +59,7 @@ namespace IneoRbe.Planning
             {
                 var item = new Dictionary<string, object> { { "city", s.City ?? string.Empty }, { "label", s.Label }, { "lat", s.Lat }, { "lng", s.Lng } };
                 if (s.Offset.HasValue) item["offset"] = s.Offset.Value;
+                if (!string.IsNullOrWhiteSpace(s.Spoken)) item["spoken"] = s.Spoken.Trim();
                 return (object)item;
             }).ToList();
         }
@@ -265,6 +267,7 @@ namespace IneoRbe.Planning
             _grid.Columns.Add(new DataGridTextColumn { Header = "Latitude", Binding = new Binding("Lat") { ConverterCulture = CultureInfo.InvariantCulture, StringFormat = "0.000000" }, Width = 90 });
             _grid.Columns.Add(new DataGridTextColumn { Header = "Longitude", Binding = new Binding("Lng") { ConverterCulture = CultureInfo.InvariantCulture, StringFormat = "0.000000" }, Width = 90 });
             _grid.Columns.Add(new DataGridTextColumn { Header = "+ min", Binding = new Binding("Offset"), Width = 55 });
+            _grid.Columns.Add(new DataGridTextColumn { Header = "Prononciation (voix)", Binding = new Binding("Spoken"), Width = 140 });
         }
 
         private void UpdateHint()
