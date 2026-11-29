@@ -252,7 +252,8 @@ namespace IneoRbe.Desktop.Services
             {
                 if (sapi5)
                 {
-                    Set(voice, "Rate", Math.Max(-10, Math.Min(10, (norm.Rate - 100) / 10)));
+                    // SAPI5 : vitesse = 3^(Rate/10) ; l'ancien calcul linéaire tronquait 82 % à -1 (quasi inaudible).
+                    Set(voice, "Rate", Math.Max(-10, Math.Min(10, (int)Math.Round(10 * Math.Log(Math.Max(50, Math.Min(150, norm.Rate)) / 100.0) / Math.Log(3)))));
                     Set(voice, "Volume", Math.Max(0, Math.Min(100, norm.Volume)));
                     if (!string.IsNullOrEmpty(norm.Voice))
                     {

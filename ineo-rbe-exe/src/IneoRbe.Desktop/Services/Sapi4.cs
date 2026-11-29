@@ -110,21 +110,23 @@ namespace IneoRbe.Desktop.Services
         }
 
         // Vitesse : pourcentage de la vitesse par défaut de la voix (100 = normale). Volume : 0 à 100 % du maximum.
-        private static void ApplyAttributes(object central, int ratePercent, int volumePercent)
+        private static bool ApplyAttributes(object central, int ratePercent, int volumePercent)
         {
             var attributes = central as ITTSAttributesW;
-            if (attributes == null) return;
+            if (attributes == null) return false;
+            var applied = false;
             try
             {
                 uint speed;
                 var factor = Math.Max(50, Math.Min(150, ratePercent)) / 100.0;
                 // Sans vitesse de base lisible, on part de 150 mots/minute (vitesse normale d'Infovox) pour que le réglage soit quand même appliqué.
                 if (attributes.SpeedGet(out speed) != 0 || speed == 0) speed = 150;
-                attributes.SpeedSet((uint)Math.Max(1.0, speed * factor));
+                applied = ratePercent == 100 || attributes.SpeedSet((uint)Math.Max(1.0, speed * factor)) == 0;
                 var level = (uint)(0xFFFF * Math.Max(0, Math.Min(100, volumePercent)) / 100.0);
                 attributes.VolumeSet((level << 16) | level);
             }
             catch (Exception) { }
+            return applied;
         }
 
         // Lit le texte avec le mode donné ; bloque jusqu'à la fin de la lecture (ou maxMs). Appelé depuis un thread MTA.
@@ -145,7 +147,9 @@ namespace IneoRbe.Desktop.Services
                 var hr = enumerator.Select(mode, out central, audioPointer);
                 if (hr != 0 || central == null) throw new InvalidOperationException("Voix SAPI4 indisponible (code 0x" + hr.ToString("X8") + ").");
                 tts = (ITTSCentralW)central;
-                ApplyAttributes(central, ratePercent, volumePercent);
+                var rateApplied = ApplyAttributes(central, ratePercent, volumePercent);
+                // Interface d'attributs indisponible : balise SAPI4 \Spd=\ (mots/minute) en tête du texte.
+                if (!rateApplied && ratePercent != 100) text = "\\Spd=" + Math.Max(50, (int)(150 * Math.Max(50, Math.Min(150, ratePercent)) / 100.0)) + "\\ " + text;
 
                 var sink = new Sink();
                 sinkPointer = Marshal.GetComInterfaceForObject(sink, typeof(ITTSNotifySinkW));
