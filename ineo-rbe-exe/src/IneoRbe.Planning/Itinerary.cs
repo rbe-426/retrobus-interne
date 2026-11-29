@@ -27,9 +27,10 @@ namespace IneoRbe.Planning
         public string LineId { get; set; }
         public string Direction { get; set; }
         public string DepartureTime { get; set; }
+        // Recalage : terminus provisoire / arrêt de reprise, conservés à l'enregistrement du service.
+        public int? EndStop { get; set; }
+        public int? StartStop { get; set; }
     }
-
-    // Conversions entre le JSON de l'API et les lignes des tableaux.
     public static class LineData
     {
         public static List<StopRow> ReadStops(object line, string key)
@@ -76,7 +77,7 @@ namespace IneoRbe.Planning
             var rows = new List<CourseRow>();
             foreach (var course in Json.List(mission, "courses"))
             {
-                rows.Add(new CourseRow { LineId = Json.Str(course, "lineId"), Direction = Json.Str(course, "direction"), DepartureTime = Json.Str(course, "departureTime") });
+                rows.Add(new CourseRow { LineId = Json.Str(course, "lineId"), Direction = Json.Str(course, "direction"), DepartureTime = Json.Str(course, "departureTime"), EndStop = Json.Num(course, "endStopIndex") == null ? (int?)null : (int)Json.Num(course, "endStopIndex").Value, StartStop = Json.Num(course, "startStopIndex") == null ? (int?)null : (int)Json.Num(course, "startStopIndex").Value });
             }
             return rows;
         }
@@ -707,7 +708,18 @@ namespace IneoRbe.Planning
         private readonly CheckBox _keep = new CheckBox { Content = "Ne pas changer de course courante (modifier seulement la fin de la course choisie)", Margin = new Thickness(0, 0, 0, 10) };
         private readonly ComboBox _driver = new ComboBox { Margin = new Thickness(0, 0, 0, 10), IsEditable = false };
         private readonly List<int> _indexes = new List<int>();
+        private readonly CheckBox _split = new CheckBox { Content = "Couper le service : reprendre avec une autre course après ce terminus provisoire", Margin = new Thickness(0, 4, 0, 10) };
+        private readonly ComboBox _resumeLine = new ComboBox { Margin = new Thickness(0, 0, 0, 6), DisplayMemberPath = "Value", SelectedValuePath = "Key" };
+        private readonly ComboBox _resumeDirection = new ComboBox { Margin = new Thickness(0, 0, 0, 6), DisplayMemberPath = "Value", SelectedValuePath = "Key" };
+        private readonly ComboBox _resumeStop = new ComboBox { Margin = new Thickness(0, 0, 0, 6), DisplayMemberPath = "Value", SelectedValuePath = "Key" };
+        private readonly TextBox _resumeTime = new TextBox { Margin = new Thickness(0, 0, 0, 10) };
+        private readonly StackPanel _resumePanel = new StackPanel { Visibility = Visibility.Collapsed };
 
+        public bool Split { get { return _split.IsChecked == true; } }
+        public string ResumeLineId { get { return _resumeLine.SelectedValue as string; } }
+        public string ResumeDirection { get { return _resumeDirection.SelectedValue as string; } }
+        public int ResumeStopIndex { get { return _resumeStop.SelectedValue is int ? (int)_resumeStop.SelectedValue : 0; } }
+        public string ResumeTime { get { return (_resumeTime.Text ?? string.Empty).Trim(); } }
         public int CourseIndex { get { return _course.SelectedIndex < 0 ? 0 : _indexes[_course.SelectedIndex]; } }
         public int StopIndex { get { return _stop.SelectedValue is int ? (int)_stop.SelectedValue : 0; } }
         public bool KeepCourse { get { return _keep.IsChecked == true; } }
@@ -743,13 +755,59 @@ namespace IneoRbe.Planning
             root.Children.Add(new TextBlock { Text = "Démarrer à l'arrêt" }); root.Children.Add(_stop);
             root.Children.Add(new TextBlock { Text = "Terminer à l'arrêt (écourter la course)" }); root.Children.Add(_end);
             root.Children.Add(_keep);
-            root.Children.Add(new TextBlock { Text = "Conducteur" }); root.Children.Add(_driver);
+            root.Children.Add(_split);
+            _resumePanel.Children.Add(new TextBlock { Text = "Ligne de reprise" }); _resumePanel.Children.Add(_resumeLine);
+            _resumePanel.Children.Add(new TextBlock { Text = "Sens" }); _resumePanel.Children.Add(_resumeDirection);
+            _resumePanel.Children.Add(new TextBlock { Text = "Reprendre à l'arrêt" }); _resumePanel.Children.Add(_resumeStop);
+            _resumePanel.Children.Add(new TextBlock { Text = "Heure de départ (HH:mm, facultatif)" }); _resumePanel.Children.Add(_resumeTime);
+            root.Children.Add(_resumePanel);
+            _resumeLine.ItemsSource = _lines.Select(l => new KeyValuePair<string, string>(Json.Str(l, "id"), Json.Str(l, "name"))).ToList();
+            _resumeDirection.ItemsSource = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("ALLER", "Aller"), new KeyValuePair<string, string>("RETOUR", "Retour") };
+            _resumeDirection.SelectedValue = "ALLER";
+            _split.Checked += (s, e) => { _resumePanel.Visibility = Visibility.Visible; FillResumeStops(); };
+            _split.Unchecked += (s, e) => { _resumePanel.Visibility = Visibility.Collapsed; };
+            _resumeLine.SelectionChanged += (s, e) => FillResumeStops();
+            _resumeDirection.SelectionChanged += (s, e) => FillResumeStops();
+            _end.SelectionChanged += (s, e) => { if (_split.IsChecked == true) FillResumeStops(); };            root.Children.Add(new TextBlock { Text = "Conducteur" }); root.Children.Add(_driver);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            buttons.Children.Add(Ui.Button("Recaler", (s, e) => { if (_course.SelectedIndex < 0) { Ui.Error("Aucune course disponible."); return; } DialogResult = true; }, true));
+            buttons.Children.Add(Ui.Button("Recaler", (s, e) =>
+            {
+                if (_course.SelectedIndex < 0) { Ui.Error("Aucune course disponible."); return; }
+                if (Split)
+                {
+                    if (EndStopIndex < 0) { Ui.Error("Choisissez le terminus provisoire (« Terminer à l'arrêt »)."); return; }
+                    if (string.IsNullOrEmpty(ResumeLineId) || string.IsNullOrEmpty(ResumeDirection)) { Ui.Error("Choisissez la ligne et le sens de reprise."); return; }
+                    if (ResumeTime.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(ResumeTime, @"^\d{2}:\d{2}$")) { Ui.Error("Heure de reprise invalide (format HH:mm)."); return; }
+                }
+                DialogResult = true;
+            }, true));
             buttons.Children.Add(Ui.Button("Annuler", (s, e) => { DialogResult = false; }));
             root.Children.Add(buttons);
             Content = root;
             FillStops(current == CourseIndex ? (int)(Json.Num(mission, "stopIndex") ?? 0) : 0);
+        }
+
+        // Arrêts de la ligne de reprise ; l'arrêt du terminus provisoire est présélectionné s'il existe sur cette ligne.
+        private void FillResumeStops()
+        {
+            var line = _lines.FirstOrDefault(l => Json.Str(l, "id") == ResumeLineId);
+            var items = new List<KeyValuePair<int, string>>();
+            List<StopRow> stops = null;
+            if (line != null && ResumeDirection != null)
+            {
+                stops = LineData.ReadStops(line, ResumeDirection == "ALLER" ? "outboundStops" : "returnStops");
+                for (var i = 0; i < stops.Count; i++) items.Add(new KeyValuePair<int, string>(i, (i + 1) + ". " + (string.IsNullOrEmpty(stops[i].City) ? string.Empty : stops[i].City + " - ") + stops[i].Label));
+            }
+            _resumeStop.ItemsSource = items;
+            var selected = 0;
+            var endLabel = _end.SelectedItem is KeyValuePair<int, string> ? ((KeyValuePair<int, string>)_end.SelectedItem).Value : null;
+            if (stops != null && endLabel != null && EndStopIndex >= 0)
+            {
+                var wanted = endLabel.Substring(endLabel.IndexOf(". ", StringComparison.Ordinal) + 2);
+                var found = items.FindIndex(i => i.Value.Substring(i.Value.IndexOf(". ", StringComparison.Ordinal) + 2) == wanted);
+                if (found >= 0) selected = found;
+            }
+            _resumeStop.SelectedValue = selected < items.Count ? selected : 0;
         }
 
         private void FillStops(int selected)

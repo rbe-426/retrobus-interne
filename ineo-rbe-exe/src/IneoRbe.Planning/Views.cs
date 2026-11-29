@@ -89,6 +89,7 @@ namespace IneoRbe.Planning
                 if (!dialog.KeepCourse) { body["courseIndex"] = dialog.CourseIndex; body["stopIndex"] = dialog.StopIndex; }
                 body["endCourseIndex"] = dialog.CourseIndex;
                 body["endStopIndex"] = dialog.EndStopIndex;
+                if (dialog.Split) body["resume"] = new Dictionary<string, object> { { "lineId", dialog.ResumeLineId }, { "direction", dialog.ResumeDirection }, { "startStopIndex", dialog.ResumeStopIndex }, { "departureTime", dialog.ResumeTime } };
                 if (!string.IsNullOrEmpty(dialog.Driver) && dialog.Driver != Json.Str(item, "driverIdentifier")) { body["driverIdentifier"] = dialog.Driver; body["driverName"] = dialog.Driver; }
                 var id = Json.Str(item, "id");
                 Ui.Run(view.Dispatcher, () => Api.Post("/ineo/missions/" + id + "/realign", body), r => view.Reload(), null);
@@ -136,16 +137,22 @@ namespace IneoRbe.Planning
             var rows = new List<CourseRow>();
             foreach (var item in Json.Arr(Json.Parse(json)))
             {
-                rows.Add(new CourseRow { LineId = Json.Str(item, "lineId"), Direction = Json.Str(item, "direction"), DepartureTime = Json.Str(item, "departureTime") });
+                rows.Add(new CourseRow { LineId = Json.Str(item, "lineId"), Direction = Json.Str(item, "direction"), DepartureTime = Json.Str(item, "departureTime"), EndStop = Json.Num(item, "endStopIndex") == null ? (int?)null : (int)Json.Num(item, "endStopIndex").Value, StartStop = Json.Num(item, "startStopIndex") == null ? (int?)null : (int)Json.Num(item, "startStopIndex").Value });
             }
             return rows;
         }
 
         private static List<object> CoursesToJson(IEnumerable<CourseRow> courses)
         {
-            return courses.Select(c => (object)new Dictionary<string, object>
+            return courses.Select(c =>
             {
-                { "lineId", c.Direction == "HLP" ? string.Empty : c.LineId }, { "direction", c.Direction }, { "departureTime", string.IsNullOrWhiteSpace(c.DepartureTime) ? string.Empty : c.DepartureTime.Trim() },
+                var row = new Dictionary<string, object>
+                {
+                    { "lineId", c.Direction == "HLP" ? string.Empty : c.LineId }, { "direction", c.Direction }, { "departureTime", string.IsNullOrWhiteSpace(c.DepartureTime) ? string.Empty : c.DepartureTime.Trim() },
+                };
+                if (c.EndStop.HasValue) row["endStopIndex"] = c.EndStop.Value;
+                if (c.StartStop.HasValue) row["startStopIndex"] = c.StartStop.Value;
+                return (object)row;
             }).ToList();
         }
 
