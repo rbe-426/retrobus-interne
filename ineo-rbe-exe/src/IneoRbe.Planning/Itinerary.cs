@@ -234,6 +234,7 @@ namespace IneoRbe.Planning
             modes.Children.Add(Ui.Button("Annuler le dernier point", (s, e) => UndoPath()));
             modes.Children.Add(Ui.Button("Effacer le tracé", (s, e) => { _path.Clear(); _segments.Clear(); Refresh(); }));
             modes.Children.Add(Ui.Button("Figer le tracé sur la route", (s, e) => FreezeRoad()));
+            modes.Children.Add(Ui.Button("Recalculer le tracé", (s, e) => RecalcRoad()));
             modes.Children.Add(Ui.Button("Exporter le plan (PDF)…", (s, e) => ExportPdf()));
             modes.Children.Add(_satellite);
             _labelMode.Items.Add("Noms d'arrêts : normaux"); _labelMode.Items.Add("Noms d'arrêts : atténués"); _labelMode.Items.Add("Noms d'arrêts : masqués");
@@ -486,6 +487,26 @@ namespace IneoRbe.Planning
                 _routeStatus.Text = "Fiche horaire importée : " + (int)(Json.Num(result, "matched") ?? 0) + "/" + _stops.Count + " arrêts reconnus.";
                 System.Windows.MessageBox.Show(this, "Fiche horaire importée : " + (int)(Json.Num(result, "matched") ?? 0) + " arrêt(s) reconnu(s) sur " + _stops.Count + ".\n\n" + string.Join("\n", summary.ToArray())
                     + "\n\nLes heures de passage seront calculées à partir de l'heure de départ de chaque course. Validez l'itinéraire pour enregistrer.", "Fiche horaire", MessageBoxButton.OK, MessageBoxImage.Information);
+            }, error => { _routeStatus.Text = string.Empty; Ui.Error(error); });
+        }
+
+        // Recalcule tout le tracé depuis les arrêts actuels (remplace le tracé enregistré, y compris les anciens demi-tours).
+        private void RecalcRoad()
+        {
+            if (_stops.Count < 2) { Ui.Error("Ajoutez au moins 2 arrêts."); return; }
+            if (_path.Count > 0 && !Ui.Confirm("Remplacer le tracé actuel par un nouveau calcul complet depuis les arrêts ?")) return;
+            var points = _stops.Select(s => (object)new Dictionary<string, object> { { "lat", s.Lat }, { "lng", s.Lng }, { "label", s.Label ?? string.Empty } }).ToList();
+            var body = new Dictionary<string, object> { { "points", points }, { "vehicle", VehicleBody() }, { "analyze", false } };
+            _routeStatus.Text = "Recalcul du tracé…";
+            Ui.Run(Dispatcher, () => Api.Send("POST", "/ineo/bus-route", body), result =>
+            {
+                var road = ReadRoad(result);
+                if (road.Count < 2 || Json.Str(result, "engine") == "straight") { _routeStatus.Text = string.Empty; Ui.Error("Aucun itinéraire routier trouvé."); return; }
+                _path.Clear();
+                _segments.Clear();
+                AddPathPoints(road);
+                _routeStatus.Text = "Tracé recalculé : " + (Json.Num(result, "totalKm") ?? 0).ToString("0.0", CultureInfo.CurrentCulture) + " km.";
+                Refresh();
             }, error => { _routeStatus.Text = string.Empty; Ui.Error(error); });
         }
 
