@@ -30,6 +30,9 @@ namespace IneoRbe.Planning
         // Recalage : terminus provisoire / arrêt de reprise, conservés à l'enregistrement du service.
         public int? EndStop { get; set; }
         public int? StartStop { get; set; }
+        public string DepotLineId { get; set; }
+        public string DepotDirection { get; set; }
+        public int? DepotStop { get; set; }
     }
     public static class LineData
     {
@@ -77,7 +80,7 @@ namespace IneoRbe.Planning
             var rows = new List<CourseRow>();
             foreach (var course in Json.List(mission, "courses"))
             {
-                rows.Add(new CourseRow { LineId = Json.Str(course, "lineId"), Direction = Json.Str(course, "direction"), DepartureTime = Json.Str(course, "departureTime"), EndStop = Json.Num(course, "endStopIndex") == null ? (int?)null : (int)Json.Num(course, "endStopIndex").Value, StartStop = Json.Num(course, "startStopIndex") == null ? (int?)null : (int)Json.Num(course, "startStopIndex").Value });
+                rows.Add(new CourseRow { LineId = Json.Str(course, "lineId"), Direction = Json.Str(course, "direction"), DepartureTime = Json.Str(course, "departureTime"), EndStop = Json.Num(course, "endStopIndex") == null ? (int?)null : (int)Json.Num(course, "endStopIndex").Value, StartStop = Json.Num(course, "startStopIndex") == null ? (int?)null : (int)Json.Num(course, "startStopIndex").Value, DepotLineId = Json.Str(course, "depotLineId"), DepotDirection = Json.Str(course, "depotDirection"), DepotStop = Json.Num(course, "depotStopIndex") == null ? (int?)null : (int)Json.Num(course, "depotStopIndex").Value });
             }
             return rows;
         }
@@ -717,6 +720,8 @@ namespace IneoRbe.Planning
 
         public bool Split { get { return _split.IsChecked == true; } }
         public bool HadResume { get; private set; }
+        public bool ToDepot { get { return _depot.IsChecked == true; } }
+        private readonly CheckBox _depot = new CheckBox { Content = "Retour au dépôt (haut-le-pied du terminus vers l'arrêt du dépôt choisi ci-dessous)", Margin = new Thickness(0, 0, 0, 6) };
         public string ResumeLineId { get { return _resumeLine.SelectedValue as string; } }
         public string ResumeDirection { get { return _resumeDirection.SelectedValue as string; } }
         public int ResumeStopIndex { get { return _resumeStop.SelectedValue is int ? (int)_resumeStop.SelectedValue : 0; } }
@@ -757,9 +762,10 @@ namespace IneoRbe.Planning
             root.Children.Add(new TextBlock { Text = "Terminer à l'arrêt (écourter la course)" }); root.Children.Add(_end);
             root.Children.Add(_keep);
             root.Children.Add(_split);
-            _resumePanel.Children.Add(new TextBlock { Text = "Ligne de reprise" }); _resumePanel.Children.Add(_resumeLine);
+            _resumePanel.Children.Add(_depot);
+            _resumePanel.Children.Add(new TextBlock { Text = "Ligne de reprise / du dépôt" }); _resumePanel.Children.Add(_resumeLine);
             _resumePanel.Children.Add(new TextBlock { Text = "Sens" }); _resumePanel.Children.Add(_resumeDirection);
-            _resumePanel.Children.Add(new TextBlock { Text = "Reprendre à l'arrêt" }); _resumePanel.Children.Add(_resumeStop);
+            _resumePanel.Children.Add(new TextBlock { Text = "Reprendre à l'arrêt / arrêt du dépôt" }); _resumePanel.Children.Add(_resumeStop);
             _resumePanel.Children.Add(new TextBlock { Text = "Heure de départ (HH:mm, facultatif)" }); _resumePanel.Children.Add(_resumeTime);
             root.Children.Add(_resumePanel);
             _resumeLine.ItemsSource = _lines.Select(l => new KeyValuePair<string, string>(Json.Str(l, "id"), Json.Str(l, "name"))).ToList();
@@ -776,7 +782,7 @@ namespace IneoRbe.Planning
                 if (_course.SelectedIndex < 0) { Ui.Error("Aucune course disponible."); return; }
                 if (Split)
                 {
-                    if (EndStopIndex < 0) { Ui.Error("Choisissez le terminus provisoire (« Terminer à l'arrêt »)."); return; }
+                    if (EndStopIndex < 0 && !ToDepot) { Ui.Error("Choisissez le terminus provisoire (« Terminer à l'arrêt »)."); return; }
                     if (string.IsNullOrEmpty(ResumeLineId) || string.IsNullOrEmpty(ResumeDirection)) { Ui.Error("Choisissez la ligne et le sens de reprise."); return; }
                     if (ResumeTime.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(ResumeTime, @"^\d{2}:\d{2}$")) { Ui.Error("Heure de reprise invalide (format HH:mm)."); return; }
                 }
@@ -825,14 +831,17 @@ namespace IneoRbe.Planning
             if (_course.SelectedIndex < 0) return;
             var courses = Json.List(_mission, "courses");
             var next = CourseIndex + 1 < courses.Count ? courses[CourseIndex + 1] : null;
-            if (next == null || Json.Num(next, "startStopIndex") == null || Json.Str(next, "direction") == "HLP") return;
+            if (next == null || (Json.Num(next, "startStopIndex") == null && string.IsNullOrEmpty(Json.Str(next, "depotLineId")))) return;
             HadResume = true;
             _split.IsChecked = true;
-            _resumeLine.SelectedValue = Json.Str(next, "lineId");
-            _resumeDirection.SelectedValue = Json.Str(next, "direction");
+            var depotLine = Json.Str(next, "depotLineId");
+            _depot.IsChecked = !string.IsNullOrEmpty(depotLine);
+            _resumeLine.SelectedValue = string.IsNullOrEmpty(depotLine) ? Json.Str(next, "lineId") : depotLine;
+            _resumeDirection.SelectedValue = string.IsNullOrEmpty(depotLine) ? Json.Str(next, "direction") : Json.Str(next, "depotDirection");
             _resumeTime.Text = Json.Str(next, "departureTime") ?? string.Empty;
             FillResumeStops();
-            _resumeStop.SelectedValue = (int)Json.Num(next, "startStopIndex").Value;
+            var startAt = string.IsNullOrEmpty(depotLine) ? Json.Num(next, "startStopIndex") : Json.Num(next, "depotStopIndex");
+            _resumeStop.SelectedValue = (int)(startAt ?? 0);
         }
 
         private void FillStopsCore(int selected)
