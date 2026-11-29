@@ -99,13 +99,14 @@ namespace IneoRbe.Planning
             var w = imageWidth * scale; var h = imageHeight * scale;
             var x = (PageWidth - w) / 2; var y = 40;
 
+            var maxTitle = portrait ? 62 : 95;
             var page1 = new StringBuilder();
-            page1.Append("BT /F1 16 Tf 30 " + Num(PageHeight - 40) + " Td (" + Escape(title) + ") Tj ET\n");
+            page1.Append("BT /F1 12 Tf 30 " + Num(PageHeight - 40) + " Td (" + Escape(Fit(title, maxTitle)) + ") Tj ET\n");
             page1.Append("q " + Num(w) + " 0 0 " + Num(h) + " " + Num(x) + " " + Num(y) + " cm /Im1 Do Q\n");
             page1.Append("BT /F1 8 Tf 30 24 Td (" + Escape(credit) + ") Tj ET\n");
 
             var page2 = new StringBuilder();
-            page2.Append("BT /F1 14 Tf 30 " + Num(PageHeight - 40) + " Td (" + Escape("Arrêts – " + title) + ") Tj ET\n");
+            page2.Append("BT /F1 12 Tf 30 " + Num(PageHeight - 40) + " Td (" + Escape(Fit("Arrêts - " + title, maxTitle)) + ") Tj ET\n");
             const int perColumn = 36;
             for (var i = 0; i < stops.Count && i < perColumn * 2; i++)
             {
@@ -150,7 +151,13 @@ namespace IneoRbe.Planning
 
         private static string Escape(string text)
         {
-            return (text ?? string.Empty).Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)").Replace("\r", " ").Replace("\n", " ");
+            text = (text ?? string.Empty).Replace("→", ">").Replace("←", "<").Replace("–", "-");
+            return text.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)").Replace("\r", " ").Replace("\n", " ");
+        }
+
+        private static string Fit(string text, int max)
+        {
+            return text.Length <= max ? text : text.Substring(0, max - 1) + "…";
         }
 
         private static string Num(double value) { return value.ToString("0.##", CultureInfo.InvariantCulture); }

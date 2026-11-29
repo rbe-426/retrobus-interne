@@ -79,6 +79,7 @@ namespace IneoRbe.Planning
         // Image de la carte telle qu'affichée (fond, tracé, arrêts).
         public BitmapSource Snapshot()
         {
+            UpdateLayout();
             var width = Math.Max(1, (int)ActualWidth); var height = Math.Max(1, (int)ActualHeight);
             var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(this);
