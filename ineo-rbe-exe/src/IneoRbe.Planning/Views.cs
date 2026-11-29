@@ -90,6 +90,7 @@ namespace IneoRbe.Planning
                 body["endCourseIndex"] = dialog.CourseIndex;
                 body["endStopIndex"] = dialog.EndStopIndex;
                 if (dialog.Split) body["resume"] = new Dictionary<string, object> { { "lineId", dialog.ResumeLineId }, { "direction", dialog.ResumeDirection }, { "startStopIndex", dialog.ResumeStopIndex }, { "departureTime", dialog.ResumeTime } };
+                else if (dialog.HadResume) body["resume"] = null;
                 if (!string.IsNullOrEmpty(dialog.Driver) && dialog.Driver != Json.Str(item, "driverIdentifier")) { body["driverIdentifier"] = dialog.Driver; body["driverName"] = dialog.Driver; }
                 var id = Json.Str(item, "id");
                 Ui.Run(view.Dispatcher, () => Api.Post("/ineo/missions/" + id + "/realign", body), r => view.Reload(), null);

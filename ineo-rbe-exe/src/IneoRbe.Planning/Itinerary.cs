@@ -716,6 +716,7 @@ namespace IneoRbe.Planning
         private readonly StackPanel _resumePanel = new StackPanel { Visibility = Visibility.Collapsed };
 
         public bool Split { get { return _split.IsChecked == true; } }
+        public bool HadResume { get; private set; }
         public string ResumeLineId { get { return _resumeLine.SelectedValue as string; } }
         public string ResumeDirection { get { return _resumeDirection.SelectedValue as string; } }
         public int ResumeStopIndex { get { return _resumeStop.SelectedValue is int ? (int)_resumeStop.SelectedValue : 0; } }
@@ -811,6 +812,30 @@ namespace IneoRbe.Planning
         }
 
         private void FillStops(int selected)
+        {
+            FillStopsCore(selected);
+            LoadResume();
+        }
+
+        // Reprise déjà enregistrée juste après la course choisie : la case est cochée et pré-remplie.
+        private void LoadResume()
+        {
+            HadResume = false;
+            _split.IsChecked = false;
+            if (_course.SelectedIndex < 0) return;
+            var courses = Json.List(_mission, "courses");
+            var next = CourseIndex + 1 < courses.Count ? courses[CourseIndex + 1] : null;
+            if (next == null || Json.Num(next, "startStopIndex") == null || Json.Str(next, "direction") == "HLP") return;
+            HadResume = true;
+            _split.IsChecked = true;
+            _resumeLine.SelectedValue = Json.Str(next, "lineId");
+            _resumeDirection.SelectedValue = Json.Str(next, "direction");
+            _resumeTime.Text = Json.Str(next, "departureTime") ?? string.Empty;
+            FillResumeStops();
+            _resumeStop.SelectedValue = (int)Json.Num(next, "startStopIndex").Value;
+        }
+
+        private void FillStopsCore(int selected)
         {
             _stop.ItemsSource = null;
             if (_course.SelectedIndex < 0) return;
