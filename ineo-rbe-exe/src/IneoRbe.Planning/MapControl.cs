@@ -57,6 +57,8 @@ namespace IneoRbe.Planning
         public double CenterLat { get { return _lat; } }
         public double CenterLng { get { return _lng; } }
         public int Zoom { get { return _zoom; } }
+        // Tuiles du cadre affiché pas encore reçues.
+        public bool TilesMissing { get; private set; }
         public void ZoomBy(int delta) { SetZoom(_zoom + delta); }
 
         // Fond satellite (Esri World Imagery relayé par le serveur) au lieu d'OpenStreetMap.
@@ -230,6 +232,7 @@ namespace IneoRbe.Planning
         public void Render()
         {
             Children.Clear();
+            TilesMissing = false;
             if (ActualWidth < 10 || ActualHeight < 10) return;
             var originX = LngToX(_lng, _zoom) - ActualWidth / 2;
             var originY = LatToY(_lat, _zoom) - ActualHeight / 2;
@@ -253,7 +256,7 @@ namespace IneoRbe.Planning
                         SetTop(image, ty * TileSize - originY);
                         Children.Add(image);
                     }
-                    else RequestTile(key, _zoom, wrapped, ty, _satellite);
+                    else { TilesMissing = true; RequestTile(key, _zoom, wrapped, ty, _satellite); }
                 }
             }
 

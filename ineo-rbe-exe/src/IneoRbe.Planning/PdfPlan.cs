@@ -62,9 +62,23 @@ namespace IneoRbe.Planning
             Loaded += (s, e) => _view.SetView(source.CenterLat, source.CenterLng, source.Zoom);
         }
 
+        private int _waits;
+
         private void Accept()
         {
             _view.Render();
+            if (_view.TilesMissing && _waits < 40)
+            {
+                // Les tuiles arrivent du serveur : on attend qu'elles soient affichées avant de figer l'image.
+                _waits++;
+                Title = "Exporter le plan – chargement de la carte…";
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+                timer.Tick += (s, e) => { timer.Stop(); Accept(); };
+                timer.Start();
+                return;
+            }
+            _waits = 0;
+            Title = "Exporter le plan";
             var encoder = new JpegBitmapEncoder { QualityLevel = 92 };
             encoder.Frames.Add(BitmapFrame.Create(_view.Snapshot()));
             using (var memory = new MemoryStream()) { encoder.Save(memory); Jpeg = memory.ToArray(); }
