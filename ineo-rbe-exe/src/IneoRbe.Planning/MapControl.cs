@@ -52,6 +52,13 @@ namespace IneoRbe.Planning
         public event Action<double, double> MapHover;
         private bool _satellite;
 
+        // Noms des arrêts : 0 = normaux, 1 = atténués, 2 = masqués.
+        public int LabelMode;
+        public double CenterLat { get { return _lat; } }
+        public double CenterLng { get { return _lng; } }
+        public int Zoom { get { return _zoom; } }
+        public void ZoomBy(int delta) { SetZoom(_zoom + delta); }
+
         // Fond satellite (Esri World Imagery relayé par le serveur) au lieu d'OpenStreetMap.
         public bool Satellite
         {
@@ -275,12 +282,13 @@ namespace IneoRbe.Planning
                 SetLeft(dot, x - marker.Size / 2);
                 SetTop(dot, y - marker.Size / 2);
                 Children.Add(dot);
-                if (!string.IsNullOrEmpty(marker.Label))
+                if (!string.IsNullOrEmpty(marker.Label) && LabelMode != 2)
                 {
                     var label = new Border
                     {
                         Background = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)),
                         Padding = new Thickness(3, 1, 3, 1),
+                        Opacity = LabelMode == 1 ? 0.4 : 1,
                         Child = new TextBlock { Text = marker.Label, FontSize = 11 },
                     };
                     SetLeft(label, x + 10);

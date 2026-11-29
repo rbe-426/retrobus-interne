@@ -186,6 +186,7 @@ namespace IneoRbe.Planning
         private readonly TextBox _lengthBox = new TextBox { Width = 42, Text = _gLength, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Longueur (m)" };
         private readonly TextBox _weightBox = new TextBox { Width = 42, Text = _gWeight, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Poids (t)" };
         private readonly CheckBox _satellite = new CheckBox { Content = "Vue satellite", Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        private readonly ComboBox _labelMode = new ComboBox { Width = 190, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         private StopRow _moveStop;
         private int _movePath = -1;
         private Point _moveOrigin;
@@ -235,6 +236,10 @@ namespace IneoRbe.Planning
             modes.Children.Add(Ui.Button("Figer le tracé sur la route", (s, e) => FreezeRoad()));
             modes.Children.Add(Ui.Button("Exporter le plan (PDF)…", (s, e) => ExportPdf()));
             modes.Children.Add(_satellite);
+            _labelMode.Items.Add("Noms d'arrêts : normaux"); _labelMode.Items.Add("Noms d'arrêts : atténués"); _labelMode.Items.Add("Noms d'arrêts : masqués");
+            _labelMode.SelectedIndex = 0;
+            _labelMode.SelectionChanged += (s, e) => { _map.LabelMode = _labelMode.SelectedIndex; _map.Render(); };
+            modes.Children.Add(_labelMode);
             var gauge = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             gauge.Children.Add(Ui.Text("Gabarit bus H/L/Lg (m), poids (t) : ", 11, false, Ui.Muted));
             gauge.Children.Add(_heightBox); gauge.Children.Add(_widthBox); gauge.Children.Add(_lengthBox); gauge.Children.Add(_weightBox);
@@ -589,15 +594,14 @@ namespace IneoRbe.Planning
         {
             _grid.CommitEdit(DataGridEditingUnit.Row, true);
             var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "PDF|*.pdf", FileName = SafeFileName(Title) + ".pdf", Title = "Exporter le plan" };
+            var plan = new PlanExportDialog(this, _map);
+            if (plan.ShowDialog() != true) return;
             if (dialog.ShowDialog(this) != true) return;
             try
             {
-                var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 90 };
-                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(_map.Snapshot()));
-                byte[] jpeg;
-                using (var memory = new System.IO.MemoryStream()) { encoder.Save(memory); jpeg = memory.ToArray(); }
+                var jpeg = plan.Jpeg;
                 var lines = _stops.Select((s, i) => (i + 1) + ". " + (string.IsNullOrEmpty(s.City) ? string.Empty : s.City + " – ") + s.Label).ToList();
-                System.IO.File.WriteAllBytes(dialog.FileName, PdfPlan.Build(Title, jpeg, (int)_map.ActualWidth, (int)_map.ActualHeight, lines, _map.Satellite ? "Fond : Esri, Maxar, Earthstar Geographics" : "Fond : © contributeurs OpenStreetMap"));
+                System.IO.File.WriteAllBytes(dialog.FileName, PdfPlan.Build(Title, jpeg, plan.ImageWidth, plan.ImageHeight, lines, _map.Satellite ? "Fond : Esri, Maxar, Earthstar Geographics" : "Fond : © contributeurs OpenStreetMap", plan.Portrait));
                 _routeStatus.Text = "Plan exporté : " + dialog.FileName;
             }
             catch (Exception ex) { Ui.Error("Export impossible : " + ex.Message); }
