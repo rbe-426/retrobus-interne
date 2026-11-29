@@ -32,6 +32,7 @@ namespace IneoRbe.Planning
         private bool _updating;
         private bool _manual;
         private int _failures;
+        private int _arrivedTicks;
 
         public SimulationDialog(Window owner, object mission, List<object> lines)
         {
@@ -48,9 +49,10 @@ namespace IneoRbe.Planning
             for (var i = 0; i < courses.Count; i++)
             {
                 var direction = Json.Str(courses[i], "direction");
-                if (direction == "HLP") continue;
+                var depot = direction == "HLP" && !string.IsNullOrEmpty(Json.Str(courses[i], "depotLineId"));
+                if (direction == "HLP" && !depot) continue;
                 _indexes.Add(i);
-                _course.Items.Add((i + 1) + ". " + Json.Str(courses[i], "lineName") + (direction == "ALLER" ? " (aller)" : " (retour)"));
+                _course.Items.Add((i + 1) + ". " + (depot ? "Retour au dépôt" : Json.Str(courses[i], "lineName") + (direction == "ALLER" ? " (aller)" : " (retour)")));
             }
             _speed.ItemsSource = new[] { "20 km/h", "30 km/h", "50 km/h", "80 km/h" };
             _speed.SelectedIndex = 1;
@@ -105,7 +107,27 @@ namespace IneoRbe.Planning
             var course = Json.List(_mission, "courses")[courseIndex];
             var direction = Json.Str(course, "direction");
             var line = _lines.FirstOrDefault(l => Json.Str(l, "id") == Json.Str(course, "lineId"));
-            if (line != null)
+            var depotId = direction == "HLP" ? Json.Str(course, "depotLineId") : string.Empty;
+            var depotRoute = !string.IsNullOrEmpty(depotId);
+            if (depotRoute)
+            {
+                // Retour au dépôt : terminus de la course précédente puis arrêt du dépôt, sans tracé (simple détection d'itinéraire).
+                line = null;
+                var depotLine = _lines.FirstOrDefault(l => Json.Str(l, "id") == depotId);
+                var depotStops = depotLine == null ? new List<StopRow>() : LineData.ReadStops(depotLine, Json.Str(course, "depotDirection") == "RETOUR" ? "returnStops" : "outboundStops");
+                var depotAt = (int)(Json.Num(course, "depotStopIndex") ?? 0);
+                var previous = courseIndex > 0 ? Json.List(_mission, "courses")[courseIndex - 1] : null;
+                var previousLine = previous == null ? null : _lines.FirstOrDefault(l => Json.Str(l, "id") == Json.Str(previous, "lineId"));
+                if (previousLine != null)
+                {
+                    var previousStops = LineData.ReadStops(previousLine, Json.Str(previous, "direction") == "RETOUR" ? "returnStops" : "outboundStops");
+                    var cut = Json.Num(previous, "endStopIndex");
+                    var last = cut.HasValue && cut.Value >= 0 && cut.Value < previousStops.Count ? (int)cut.Value : previousStops.Count - 1;
+                    if (last >= 0) _stops.Add(previousStops[last]);
+                }
+                if (depotAt >= 0 && depotAt < depotStops.Count) _stops.Add(depotStops[depotAt]);
+            }
+            else if (line != null)
             {
                 _stops = LineData.ReadStops(line, direction == "ALLER" ? "outboundStops" : "returnStops");
                 _path = LineData.ReadPath(line, direction == "ALLER" ? "outboundPath" : "returnPath");
@@ -121,7 +143,7 @@ namespace IneoRbe.Planning
 
             _map.Lines.Clear();
             var color = Json.Str(line, "color");
-            _map.Lines.Add(new MapLine { LatLng = _path, Color = string.IsNullOrEmpty(color) ? Ui.Red : Ui.Brush(color), Thickness = 5 });
+            if (!depotRoute) _map.Lines.Add(new MapLine { LatLng = _path, Color = string.IsNullOrEmpty(color) ? Ui.Red : Ui.Brush(color), Thickness = 5 });
             if (_path.Count > 0) _map.FitTo(_path);
 
             _distance = 0;
@@ -207,7 +229,13 @@ namespace IneoRbe.Planning
             if (_playing)
             {
                 _distance += SpeedKmh() / 3.6;
-                if (_distance >= _slider.Maximum) { _distance = _slider.Maximum; SetPlaying(false); }
+                if (_distance >= _slider.Maximum)
+                {
+                    _distance = _slider.Maximum;
+                    // Fin de course : le plan suit la ligne suivante du service (l'UC fait la même transition à l'arrivée).
+                    if (_course.SelectedIndex + 1 < _course.Items.Count && ++_arrivedTicks >= 3) { _arrivedTicks = 0; _course.SelectedIndex++; SetPlaying(true); return; }
+                    if (_course.SelectedIndex + 1 >= _course.Items.Count) SetPlaying(false);
+                }
                 SetSlider();
                 Refresh();
             }
