@@ -48,6 +48,33 @@ namespace IneoRbe.Planning
         // Les lignes qui se superposent (même rue, arrêt commun) sont décalées pour passer côte à côte.
         public bool SideBySide;
         public event Action<double, double> MapClicked;
+        public event Action<double, double> MapRightClicked;
+        public event Action<double, double> MapHover;
+        private bool _satellite;
+
+        // Fond satellite (Esri World Imagery relayé par le serveur) au lieu d'OpenStreetMap.
+        public bool Satellite
+        {
+            get { return _satellite; }
+            set { if (_satellite == value) return; _satellite = value; Render(); }
+        }
+
+        public double MetersPerPixel(double lat) { return 156543.03392 * Math.Cos(lat * Math.PI / 180.0) / (1 << _zoom); }
+
+        private void ScreenToLatLng(Point p, out double lat, out double lng)
+        {
+            lng = XToLng(LngToX(_lng, _zoom) - ActualWidth / 2 + p.X, _zoom);
+            lat = YToLat(LatToY(_lat, _zoom) - ActualHeight / 2 + p.Y, _zoom);
+        }
+
+        // Image de la carte telle qu'affichée (fond, tracé, arrêts).
+        public BitmapSource Snapshot()
+        {
+            var width = Math.Max(1, (int)ActualWidth); var height = Math.Max(1, (int)ActualHeight);
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(this);
+            return bitmap;
+        }
 
         private static double DistanceToPolyline(Point p, Point[] line)
         {
@@ -116,6 +143,13 @@ namespace IneoRbe.Planning
             SizeChanged += (s, e) => Render();
             MouseLeftButtonDown += (s, e) => { _dragging = true; _moved = false; _dragStart = e.GetPosition(this); CaptureMouse(); };
             MouseLeftButtonUp += OnMouseUp;
+            MouseRightButtonUp += (s, e) =>
+            {
+                if (MapRightClicked == null) return;
+                double lat, lng;
+                ScreenToLatLng(e.GetPosition(this), out lat, out lng);
+                MapRightClicked(lat, lng);
+            };
             MouseMove += OnMouseMove;
             MouseWheel += (s, e) => { SetZoom(_zoom + (e.Delta > 0 ? 1 : -1)); };
         }
@@ -153,8 +187,12 @@ namespace IneoRbe.Planning
 
         private void OnMouseMove(object sender, MouseEventArgs e)
         {
-            if (!_dragging) return;
             var now = e.GetPosition(this);
+            if (!_dragging)
+            {
+                if (MapHover != null) { double hoverLat, hoverLng; ScreenToLatLng(now, out hoverLat, out hoverLng); MapHover(hoverLat, hoverLng); }
+                return;
+            }
             var dx = now.X - _dragStart.X;
             var dy = now.Y - _dragStart.Y;
             if (Math.Abs(dx) < 1 && Math.Abs(dy) < 1) return;
@@ -199,7 +237,7 @@ namespace IneoRbe.Planning
                 {
                     if (ty < 0 || ty >= count) continue;
                     var wrapped = ((tx % count) + count) % count;
-                    var key = _zoom + "/" + wrapped + "/" + ty;
+                    var key = (_satellite ? "s" : "o") + _zoom + "/" + wrapped + "/" + ty;
                     BitmapSource tile;
                     if (Cache.TryGetValue(key, out tile))
                     {
@@ -208,7 +246,7 @@ namespace IneoRbe.Planning
                         SetTop(image, ty * TileSize - originY);
                         Children.Add(image);
                     }
-                    else RequestTile(key, _zoom, wrapped, ty);
+                    else RequestTile(key, _zoom, wrapped, ty, _satellite);
                 }
             }
 
@@ -251,13 +289,13 @@ namespace IneoRbe.Planning
                 }
             }
 
-            var credit = new TextBlock { Text = "© OpenStreetMap", FontSize = 9, Background = Brushes.White, Padding = new Thickness(2) };
+            var credit = new TextBlock { Text = _satellite ? "© Esri, Maxar, Earthstar Geographics" : "© OpenStreetMap", FontSize = 9, Background = Brushes.White, Padding = new Thickness(2) };
             SetRight(credit, 0);
             SetBottom(credit, 0);
             Children.Add(credit);
         }
 
-        private void RequestTile(string key, int z, int x, int y)
+        private void RequestTile(string key, int z, int x, int y, bool satellite)
         {
             lock (Pending) { if (!Pending.Add(key)) return; }
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
@@ -265,7 +303,7 @@ namespace IneoRbe.Planning
                 BitmapSource bitmap = null;
                 try
                 {
-                    var bytes = Api.GetBytes("/ineo/map-tiles/" + z + "/" + x + "/" + y + ".png");
+                    var bytes = Api.GetBytes("/ineo/map-tiles/" + z + "/" + x + "/" + y + ".png" + (satellite ? "?style=satellite" : string.Empty));
                     var decoded = new BitmapImage();
                     decoded.BeginInit();
                     decoded.CacheOption = BitmapCacheOption.OnLoad;

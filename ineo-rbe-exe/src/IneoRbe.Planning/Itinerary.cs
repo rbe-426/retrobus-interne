@@ -179,6 +179,16 @@ namespace IneoRbe.Planning
         private List<Point> _road = new List<Point>();
         private string _roadSignature = string.Empty;
         private string _requestedSignature = string.Empty;
+        // Gabarit du véhicule (mètres / tonnes) mémorisé pendant la session et transmis au calcul d'itinéraire bus.
+        private static string _gHeight = "3.3", _gWidth = "2.55", _gLength = "12", _gWeight = "18";
+        private readonly TextBox _heightBox = new TextBox { Width = 42, Text = _gHeight, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Hauteur (m)" };
+        private readonly TextBox _widthBox = new TextBox { Width = 42, Text = _gWidth, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Largeur (m)" };
+        private readonly TextBox _lengthBox = new TextBox { Width = 42, Text = _gLength, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Longueur (m)" };
+        private readonly TextBox _weightBox = new TextBox { Width = 42, Text = _gWeight, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Poids (t)" };
+        private readonly CheckBox _satellite = new CheckBox { Content = "Vue satellite", Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        private StopRow _moveStop;
+        private int _movePath = -1;
+        private Point _moveOrigin;
 
         public List<StopRow> Stops { get { return _stops.ToList(); } }
         public List<Point> Path { get { return new List<Point>(_path); } }
@@ -223,6 +233,12 @@ namespace IneoRbe.Planning
             modes.Children.Add(Ui.Button("Annuler le dernier point", (s, e) => UndoPath()));
             modes.Children.Add(Ui.Button("Effacer le tracé", (s, e) => { _path.Clear(); _segments.Clear(); Refresh(); }));
             modes.Children.Add(Ui.Button("Figer le tracé sur la route", (s, e) => FreezeRoad()));
+            modes.Children.Add(Ui.Button("Exporter le plan (PDF)…", (s, e) => ExportPdf()));
+            modes.Children.Add(_satellite);
+            var gauge = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            gauge.Children.Add(Ui.Text("Gabarit bus H/L/Lg (m), poids (t) : ", 11, false, Ui.Muted));
+            gauge.Children.Add(_heightBox); gauge.Children.Add(_widthBox); gauge.Children.Add(_lengthBox); gauge.Children.Add(_weightBox);
+            modes.Children.Add(gauge);
             if (_others != null && _others.Count > 0)
             {
                 _othersMode.Items.Add("Autres lignes : affichage normal");
@@ -254,6 +270,13 @@ namespace IneoRbe.Planning
             Content = root;
 
             _map.MapClicked += OnMapClicked;
+            _map.MapRightClicked += OnMapRightClicked;
+            _map.MapHover += OnMapHover;
+            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && IsMoving) { CancelMove(); e.Handled = true; } };
+            _satellite.Checked += (s, e) => _map.Satellite = true;
+            _satellite.Unchecked += (s, e) => _map.Satellite = false;
+            TextChangedEventHandler gaugeChanged = (s, e) => { _gHeight = _heightBox.Text; _gWidth = _widthBox.Text; _gLength = _lengthBox.Text; _gWeight = _weightBox.Text; if (IsLoaded) Refresh(); };
+            _heightBox.TextChanged += gaugeChanged; _widthBox.TextChanged += gaugeChanged; _lengthBox.TextChanged += gaugeChanged; _weightBox.TextChanged += gaugeChanged;
             _routeTimer.Tick += (s, e) => { _routeTimer.Stop(); RequestRoad(); };
             _grid.SelectionChanged += (s, e) => Refresh();
             _suggestionList.MouseDoubleClick += (s, e) => ApplySuggestion(_suggestionList.SelectedIndex);
@@ -336,7 +359,35 @@ namespace IneoRbe.Planning
 
         private string StopsSignature()
         {
-            return string.Join(";", _stops.Select(s => Coord(new Point(s.Lat, s.Lng))).ToArray());
+            return string.Join(";", _stops.Select(s => Coord(new Point(s.Lat, s.Lng))).ToArray()) + "|" + _gHeight + "/" + _gWidth + "/" + _gLength + "/" + _gWeight;
+        }
+
+        private static double? Gauge(string text)
+        {
+            double value;
+            return double.TryParse((text ?? string.Empty).Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && value > 0 ? (double?)value : null;
+        }
+
+        private Dictionary<string, object> VehicleBody()
+        {
+            var vehicle = new Dictionary<string, object>();
+            if (Gauge(_gHeight).HasValue) vehicle["heightM"] = Gauge(_gHeight).Value;
+            if (Gauge(_gWidth).HasValue) vehicle["widthM"] = Gauge(_gWidth).Value;
+            if (Gauge(_gLength).HasValue) vehicle["lengthM"] = Gauge(_gLength).Value;
+            if (Gauge(_gWeight).HasValue) vehicle["weightT"] = Gauge(_gWeight).Value;
+            return vehicle;
+        }
+
+        private static List<Point> ReadRoad(object result)
+        {
+            var road = new List<Point>();
+            foreach (var item in Json.List(result, "path"))
+            {
+                var pair = Json.Arr(item);
+                if (pair.Count < 2) continue;
+                road.Add(new Point(Convert.ToDouble(pair[0], CultureInfo.InvariantCulture), Convert.ToDouble(pair[1], CultureInfo.InvariantCulture)));
+            }
+            return road;
         }
 
         // Itinéraire routier bus (voies de transport urbain, sens interdits, restrictions) calculé par le serveur ; la carte ne relie plus les arrêts à vol d'oiseau.
@@ -345,18 +396,11 @@ namespace IneoRbe.Planning
             if (_stops.Count < 2) return;
             var signature = StopsSignature();
             var points = _stops.Select(s => (object)new Dictionary<string, object> { { "lat", s.Lat }, { "lng", s.Lng }, { "label", s.Label ?? string.Empty } }).ToList();
-            var body = new Dictionary<string, object> { { "points", points } };
+            var body = new Dictionary<string, object> { { "points", points }, { "vehicle", VehicleBody() } };
             Ui.Run(Dispatcher, () => Api.Send("POST", "/ineo/bus-route", body), result =>
             {
                 if (signature != StopsSignature()) return;
-                var road = new List<Point>();
-                foreach (var item in Json.List(result, "path"))
-                {
-                    var pair = Json.Arr(item);
-                    if (pair.Count < 2) continue;
-                    road.Add(new Point(Convert.ToDouble(pair[0], CultureInfo.InvariantCulture), Convert.ToDouble(pair[1], CultureInfo.InvariantCulture)));
-                }
-                _road = road;
+                _road = ReadRoad(result);
                 _roadSignature = signature;
                 var engine = Json.Str(result, "engine");
                 var km = Json.Num(result, "totalKm") ?? 0;
@@ -442,12 +486,127 @@ namespace IneoRbe.Planning
 
         private void FreezeRoad()
         {
+            var selected = _grid.SelectedIndex;
+            if (selected > 0 && selected < _stops.Count - 1) { FreezeFrom(selected); return; }
             if (_road.Count < 2 || StopsSignature() != _roadSignature) { Ui.Error("Attendez la fin du calcul de l'itinéraire routier."); return; }
             if (_path.Count > 0 && !Ui.Confirm("Remplacer le tracé actuel par l'itinéraire routier ?")) return;
             _path.Clear();
             _segments.Clear();
             AddPathPoints(_road);
             Refresh();
+        }
+
+        // Arrêt sélectionné : seul le tronçon depuis cet arrêt jusqu'au terminus est recalculé sur la route, le début du tracé reste intact.
+        private void FreezeFrom(int index)
+        {
+            var from = _stops[index];
+            var origin = new Point(from.Lat, from.Lng);
+            var tail = _stops.Skip(index).Select(s => (object)new Dictionary<string, object> { { "lat", s.Lat }, { "lng", s.Lng }, { "label", s.Label ?? string.Empty } }).ToList();
+            var body = new Dictionary<string, object> { { "points", tail }, { "vehicle", VehicleBody() }, { "analyze", false } };
+            var before = _stops.Take(index).Select(s => new Point(s.Lat, s.Lng)).ToList();
+            var baseLine = _path.Count >= 2 ? new List<Point>(_path) : (_road.Count >= 2 && StopsSignature() == _roadSignature ? new List<Point>(_road) : before);
+            _routeStatus.Text = "Calcul du tracé depuis « " + from.Label + " »…";
+            Ui.Run(Dispatcher, () => Api.Send("POST", "/ineo/bus-route", body), result =>
+            {
+                var road = ReadRoad(result);
+                if (road.Count < 2 || Json.Str(result, "engine") == "straight") { _routeStatus.Text = string.Empty; Ui.Error("Aucun itinéraire routier trouvé depuis cet arrêt."); return; }
+                var cut = 0; var best = double.MaxValue;
+                for (var i = 0; i < baseLine.Count; i++)
+                {
+                    var d = Meters(baseLine[i].X, baseLine[i].Y, origin.X, origin.Y);
+                    if (d < best) { best = d; cut = i; }
+                }
+                var keep = baseLine.Take(cut).ToList();
+                _path.Clear();
+                _path.AddRange(keep);
+                _path.AddRange(road);
+                _segments.Clear();
+                _routeStatus.Text = "Tracé recalculé depuis « " + from.Label + " » ; le début de la ligne est conservé.";
+                Refresh();
+            }, error => { _routeStatus.Text = string.Empty; Ui.Error(error); });
+        }
+
+        private bool IsMoving { get { return _moveStop != null || _movePath >= 0; } }
+
+        private void OnMapRightClicked(double lat, double lng)
+        {
+            if (IsMoving) { CancelMove(); return; }
+            var radius = _map.MetersPerPixel(lat) * 16;
+            StopRow stop = null; var best = radius;
+            foreach (var s in _stops)
+            {
+                var d = Meters(lat, lng, s.Lat, s.Lng);
+                if (d < best) { best = d; stop = s; }
+            }
+            var pathIndex = -1;
+            if (stop == null)
+            {
+                for (var i = 0; i < _path.Count; i++)
+                {
+                    var d = Meters(lat, lng, _path[i].X, _path[i].Y);
+                    if (d < best) { best = d; pathIndex = i; }
+                }
+            }
+            if (stop == null && pathIndex < 0) return;
+            var menu = new ContextMenu();
+            var item = new MenuItem { Header = "Déplacer sur la carte" };
+            item.Click += (s, e) =>
+            {
+                _moveStop = stop; _movePath = pathIndex;
+                _moveOrigin = stop != null ? new Point(stop.Lat, stop.Lng) : _path[pathIndex];
+                if (stop != null) _grid.SelectedItem = stop;
+                _hint.Text = "Déplacement : le point suit le curseur. Clic = poser, Échap ou clic droit = annuler.";
+            };
+            menu.Items.Add(item);
+            menu.IsOpen = true;
+        }
+
+        private void OnMapHover(double lat, double lng)
+        {
+            if (!IsMoving) return;
+            var point = new Point(Math.Round(lat, 6), Math.Round(lng, 6));
+            if (_moveStop != null) { _moveStop.Lat = point.X; _moveStop.Lng = point.Y; _grid.Items.Refresh(); }
+            else if (_movePath >= 0 && _movePath < _path.Count) _path[_movePath] = point;
+            Refresh();
+        }
+
+        private void CancelMove()
+        {
+            if (_moveStop != null) { _moveStop.Lat = _moveOrigin.X; _moveStop.Lng = _moveOrigin.Y; _grid.Items.Refresh(); }
+            else if (_movePath >= 0 && _movePath < _path.Count) _path[_movePath] = _moveOrigin;
+            EndMove();
+        }
+
+        private void EndMove()
+        {
+            _moveStop = null; _movePath = -1;
+            UpdateHint();
+            Refresh();
+        }
+
+        // Plan en PDF : carte telle qu'affichée (fond, tracé, arrêts) puis liste des arrêts.
+        private void ExportPdf()
+        {
+            _grid.CommitEdit(DataGridEditingUnit.Row, true);
+            var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "PDF|*.pdf", FileName = SafeFileName(Title) + ".pdf", Title = "Exporter le plan" };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 90 };
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(_map.Snapshot()));
+                byte[] jpeg;
+                using (var memory = new System.IO.MemoryStream()) { encoder.Save(memory); jpeg = memory.ToArray(); }
+                var lines = _stops.Select((s, i) => (i + 1) + ". " + (string.IsNullOrEmpty(s.City) ? string.Empty : s.City + " – ") + s.Label).ToList();
+                System.IO.File.WriteAllBytes(dialog.FileName, PdfPlan.Build(Title, jpeg, (int)_map.ActualWidth, (int)_map.ActualHeight, lines, _map.Satellite ? "Fond : Esri, Maxar, Earthstar Geographics" : "Fond : © contributeurs OpenStreetMap"));
+                _routeStatus.Text = "Plan exporté : " + dialog.FileName;
+            }
+            catch (Exception ex) { Ui.Error("Export impossible : " + ex.Message); }
+        }
+
+        private static string SafeFileName(string name)
+        {
+            foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            return name.Length > 80 ? name.Substring(0, 80) : name;
         }
 
         // Tailles des segments ajoutés au tracé (un clic simple = 1 point, un maj+clic = tout le trajet routier) pour l'annulation.
@@ -471,6 +630,7 @@ namespace IneoRbe.Planning
 
         private void OnMapClicked(double lat, double lng)
         {
+            if (IsMoving) { EndMove(); return; }
             var target = new Point(Math.Round(lat, 6), Math.Round(lng, 6));
             if (_modePath.IsChecked == true)
             {
