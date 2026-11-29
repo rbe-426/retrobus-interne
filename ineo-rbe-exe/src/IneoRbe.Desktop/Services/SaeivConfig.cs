@@ -485,8 +485,13 @@ namespace IneoRbe.Desktop.Services
         // {ligne}, {arrets} : arrêts choisis, séparés par des virgules.
         public string SpokenText(LineConfig line)
         {
-            return (Text ?? string.Empty)
-                .Replace("{ligne}", line == null ? string.Empty : line.Name ?? string.Empty)
+            return Fill(Text ?? string.Empty, line == null ? string.Empty : line.Name ?? string.Empty);
+        }
+
+        private string Fill(string text, string lineName)
+        {
+            return text
+                .Replace("{ligne}", lineName)
                 .Replace("{arrets}", string.Join(", ", Stops.ToArray()));
         }
     }

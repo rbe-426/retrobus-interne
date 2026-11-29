@@ -109,6 +109,19 @@ namespace IneoRbe.Desktop.Services
     }
 
     [DataContract]
+    public sealed class FlashItem
+    {
+        [DataMember(Name = "id")] public string Id { get; set; }
+        [DataMember(Name = "message")] public string Message { get; set; }
+    }
+
+    [DataContract]
+    public sealed class FlashReply
+    {
+        [DataMember(Name = "flashes")] public List<FlashItem> Flashes { get; set; }
+    }
+
+    [DataContract]
     internal sealed class UcPositionRequest
     {
         [DataMember(Name = "serial")] public string Serial { get; set; }
@@ -144,6 +157,23 @@ namespace IneoRbe.Desktop.Services
                 var reply = (VoiceTestReply)new DataContractJsonSerializer(typeof(VoiceTestReply)).ReadObject(stream);
                 return reply == null || string.IsNullOrEmpty(reply.Text) ? null : reply.Text;
             }
+        }
+
+        // Flashs conducteur à afficher (non encore acquittés par cet UC). Appel bloquant.
+        public List<FlashItem> PollFlashes(string serial, double? latitude, double? longitude, bool inService)
+        {
+            var response = HttpTransport.Send("GET", ApiEndpoints.FlashesUrl(serial, latitude, longitude, inService), null, null, 8000);
+            if (!response.IsSuccess) return new List<FlashItem>();
+            using (var stream = new MemoryStream(response.Body))
+            {
+                var reply = (FlashReply)new DataContractJsonSerializer(typeof(FlashReply)).ReadObject(stream);
+                return reply == null || reply.Flashes == null ? new List<FlashItem>() : reply.Flashes;
+            }
+        }
+
+        public bool AckFlash(string serial, string id)
+        {
+            return HttpTransport.Send("POST", ApiEndpoints.FlashAckUrl(serial, id), "application/json", System.Text.Encoding.UTF8.GetBytes("{}"), 8000).IsSuccess;
         }
 
         // Adresses IPv4 privées de l'UC, pour que la console puisse le retrouver même sans balayage réseau.

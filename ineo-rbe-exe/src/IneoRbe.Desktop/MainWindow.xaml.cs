@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using IneoRbe.Desktop.Services;
 using IneoRbe.Desktop.Views;
@@ -97,6 +98,10 @@ namespace IneoRbe.Desktop
                 voiceTestTimer.Tick += (t, a) => PollVoiceTest();
                 voiceTestTimer.Start();
                 Closed += (c, d) => voiceTestTimer.Stop();
+                var flashTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+                flashTimer.Tick += (t, a) => PollFlashes();
+                flashTimer.Start();
+                Closed += (c, d) => flashTimer.Stop();
                 var startupTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
                 startupTimer.Tick += (t, a) => { startupTimer.Stop(); _engine.PlayStartupAnnouncements(); };
                 startupTimer.Start();
@@ -105,6 +110,61 @@ namespace IneoRbe.Desktop
         }
 
         private volatile bool _voiceTestBusy;
+        private volatile bool _flashBusy;
+        private readonly HashSet<string> _flashShown = new HashSet<string>();
+
+        // Flashs conducteur : lus à voix haute et affichés dans une fenêtre jusqu'à l'acquittement, qui est transmis au Gestionnaire.
+        private void PollFlashes()
+        {
+            var serial = _serial;
+            if (serial == null || _flashBusy) return;
+            _flashBusy = true;
+            double latitude, longitude;
+            TimeSpan age;
+            var hasPosition = _engine.TryGetLastPosition(out latitude, out longitude, out age) && age <= TimeSpan.FromMinutes(5);
+            var inService = _consoleLink.CurrentRoute() != null;
+            Task.Factory.StartNew(() =>
+            {
+                try
+                {
+                    var flashes = _identityClient.PollFlashes(serial, hasPosition ? latitude : (double?)null, hasPosition ? longitude : (double?)null, inService);
+                    foreach (var flash in flashes)
+                    {
+                        var item = flash;
+                        Dispatcher.BeginInvoke(new Action(() => ShowFlash(serial, item)));
+                    }
+                }
+                catch (Exception) { }
+                finally { _flashBusy = false; }
+            });
+        }
+
+        private void ShowFlash(string serial, FlashItem flash)
+        {
+            if (string.IsNullOrEmpty(flash.Id) || !_flashShown.Add(flash.Id)) return;
+            _engine.Announce(flash.Message);
+            var text = new TextBlock { Text = flash.Message, TextWrapping = TextWrapping.Wrap, FontSize = 22, Margin = new Thickness(16) };
+            var button = new Button { Content = "Acquitter", Margin = new Thickness(16), Padding = new Thickness(24, 8, 24, 8), HorizontalAlignment = HorizontalAlignment.Right, FontSize = 16, IsDefault = true };
+            var panel = new DockPanel();
+            DockPanel.SetDock(button, Dock.Bottom);
+            panel.Children.Add(button);
+            panel.Children.Add(text);
+            var window = new Window
+            {
+                Title = "Flash conducteur", Content = panel, Width = 560, SizeToContent = SizeToContent.Height, MinHeight = 200,
+                Topmost = true, WindowStartupLocation = WindowStartupLocation.CenterScreen, ShowInTaskbar = true,
+            };
+            button.Click += (s, e) =>
+            {
+                window.Close();
+                Task.Factory.StartNew(() =>
+                {
+                    try { if (!_identityClient.AckFlash(serial, flash.Id)) _flashShown.Remove(flash.Id); }
+                    catch (Exception) { _flashShown.Remove(flash.Id); }
+                });
+            };
+            window.Show();
+        }
 
         // Remonte la dernière position GPS (moins de 2 min) au Gestionnaire, sans bloquer l'interface.
         private void ReportPosition()

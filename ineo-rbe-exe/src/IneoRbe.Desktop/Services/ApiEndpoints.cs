@@ -37,6 +37,19 @@ namespace IneoRbe.Desktop.Services
             return BaseUrl + "/voice-test?serial=" + Uri.EscapeDataString(serial);
         }
 
+        public static string FlashesUrl(string serial, double? latitude, double? longitude, bool inService)
+        {
+            var url = BaseUrl + "/flashes?serial=" + Uri.EscapeDataString(serial) + "&service=" + (inService ? "1" : "0");
+            if (latitude.HasValue && longitude.HasValue)
+                url += "&lat=" + latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "&lng=" + longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return url;
+        }
+
+        public static string FlashAckUrl(string serial, string id)
+        {
+            return BaseUrl + "/flashes/" + Uri.EscapeDataString(id) + "/ack?serial=" + Uri.EscapeDataString(serial);
+        }
+
         public static string ContentFileUrl(string storedName)
         {
             return BaseUrl + "/content-file/" + Uri.EscapeDataString(storedName);

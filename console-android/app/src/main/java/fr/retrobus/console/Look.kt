@@ -68,6 +68,8 @@ class CourseView(context: Context) : View(context) {
     var departing = false
     var online = true
     var offRoute = false
+    // 0 = prochain arrêt loin, 1 = arrivé : fait descendre son point et remonter le curseur.
+    var approach = 0f
     var recaled = false
     var serviceText = ""
     var vehicleText = ""
@@ -135,8 +137,10 @@ class CourseView(context: Context) : View(context) {
         val slots = floatArrayOf(150f, 377f, 604f)
         val shown = stops.take(slots.size).reversed()
         val first = slots.size - shown.size
+        // Approche du prochain arrêt (2e de la liste) : son point descend et le curseur remonte à sa rencontre.
+        val t = if (departing || offRoute || stops.size < 2) 0f else approach.coerceIn(0f, 1f)
         shown.forEachIndexed { index, stop ->
-            val y = slots[first + index]
+            val y = slots[first + index] + if (index == shown.size - 2) (slots[2] - slots[1]) * 0.5f * t else 0f
             paint.style = Paint.Style.FILL
             paint.color = box
             canvas.drawCircle(x, y, 23f, paint)
@@ -146,7 +150,7 @@ class CourseView(context: Context) : View(context) {
             text(canvas, stop.first.take(28), 618f, y + 16f, 40f, white, Paint.Align.LEFT, 1030f)
         }
         if (stops.isNotEmpty()) {
-            val y = if (offRoute) (slots[1] + slots[2]) / 2f + 20f else slots[slots.size - 1] + if (departing) 0f else 60f
+            val y = if (offRoute) (slots[1] + slots[2]) / 2f + 20f else slots[slots.size - 1] + if (departing) 0f else 60f - (60f + (slots[2] - slots[1]) * 0.5f) * t
             val ax = if (offRoute) x + 115f else x
             val arrow = Path().apply { moveTo(ax, y - 52f); lineTo(ax + 38f, y + 22f); lineTo(ax, y + 4f); lineTo(ax - 38f, y + 22f); close() }
             paint.color = Color.parseColor("#C4C4C4")

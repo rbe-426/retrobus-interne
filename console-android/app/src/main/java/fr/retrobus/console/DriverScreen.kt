@@ -69,7 +69,17 @@ class DriverScreen(private val activity: Activity, private val root: LinearLayou
             for (i in progress + 1 until s.stops.size) if (distanceTo(location, s.stops[i]) <= PASS_METERS) reached = i
             if (reached != progress) { progress = reached; courseView?.stops = courseStops.drop(progress) }
         }
-        courseView?.let { it.departing = !moved; it.offRoute = off; it.invalidate() }
+        courseView?.let {
+            it.departing = !moved; it.offRoute = off
+            // Part du trajet effectué entre l'arrêt courant et le suivant.
+            val s = service
+            val from = s?.stops?.getOrNull(progress); val to = s?.stops?.getOrNull(progress + 1)
+            it.approach = if (from == null || to == null) 0f else {
+                val leg = FloatArray(1); Location.distanceBetween(from.lat, from.lng, to.lat, to.lng, leg)
+                if (leg[0] <= PASS_METERS) 0f else (1f - (distanceTo(location, to) - PASS_METERS) / (leg[0] - PASS_METERS)).coerceIn(0f, 1f)
+            }
+            it.invalidate()
+        }
         // Un haut-le-pied n'a pas d'arrêt : il se termine à l'arrivée au premier arrêt de la course suivante.
         service?.takeIf { it.active && (moved || it.stops.isEmpty()) }?.let { checkArrival(location, it) }
         val now = System.currentTimeMillis()

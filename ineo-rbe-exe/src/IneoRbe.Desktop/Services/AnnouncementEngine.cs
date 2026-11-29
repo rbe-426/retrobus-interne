@@ -30,9 +30,11 @@ namespace IneoRbe.Desktop.Services
 
         private LineConfig ActiveLineConfig()
         {
-            if (_activeLine == null || _config.Lines == null) return null;
-            return _config.Lines.FirstOrDefault(l => string.Equals(l.Id, _activeLine, StringComparison.OrdinalIgnoreCase))
+            if (_activeLine == null) return null;
+            var found = _config.Lines == null ? null : _config.Lines.FirstOrDefault(l => string.Equals(l.Id, _activeLine, StringComparison.OrdinalIgnoreCase))
                 ?? _config.Lines.FirstOrDefault(l => string.Equals(l.Name, _activeLine, StringComparison.OrdinalIgnoreCase));
+            // Ligne absente des lignes publiées : on la désigne par son nom pour que les messages « lignes » la reconnaissent quand même.
+            return found ?? new LineConfig { Id = _activeLine, Name = _activeLine };
         }
 
         // Lit chaque message exceptionnel actif et concerné, puis le relit toutes les N minutes.
@@ -55,6 +57,8 @@ namespace IneoRbe.Desktop.Services
         public AnnouncementEngine(SaeivConfig config)
         {
             _config = config;
+            _exceptionalTimer.Tick += OnExceptionalTick;
+            _exceptionalTimer.Start();
             Status = "Diffusion automatique arrêtée.";
             _player.MediaEnded += (s, e) => { _playing = false; PlayNext(); };
             _player.MediaFailed += (s, e) =>
@@ -81,8 +85,6 @@ namespace IneoRbe.Desktop.Services
             _source.StatusChanged += OnSourceStatusChanged;
             SetStatus("Diffusion automatique active : en attente de position GPS.");
             _source.Start();
-            _exceptionalTimer.Tick += OnExceptionalTick;
-            _exceptionalTimer.Start();
         }
 
         private void OnExceptionalTick(object sender, EventArgs e) { PlayDueExceptional(); }
@@ -125,9 +127,6 @@ namespace IneoRbe.Desktop.Services
             var source = _source;
             if (source == null) return;
             _source = null;
-            _exceptionalTimer.Stop();
-            _exceptionalTimer.Tick -= OnExceptionalTick;
-            _exceptionalLastPlayed.Clear();
             source.PositionChanged -= OnPositionChanged;
             source.StatusChanged -= OnSourceStatusChanged;
             source.Dispose();
@@ -225,6 +224,7 @@ namespace IneoRbe.Desktop.Services
             Dispatch(() =>
             {
                 _lastRoute = route;
+                _activeLine = route == null || string.IsNullOrEmpty(route.Line) ? null : route.Line;
                 if (route == null) { _routeKey = null; return; }
                 var norm = _config.Norms != null ? _config.Norms.Tts : null;
                 var texts = norm != null && norm.Texts != null ? norm.Texts : new TtsTexts();
@@ -348,6 +348,12 @@ namespace IneoRbe.Desktop.Services
             }
             return TtsEngine.Fill(text, route == null ? string.Empty : route.Line, route == null ? string.Empty : route.Destination,
                 stop == null ? string.Empty : PlaceOf(stop), string.Empty, stop == null ? string.Empty : CityOf(stop)).Trim();
+        }
+
+        // Lecture d'un texte libre (flash conducteur) à la suite des annonces en cours.
+        public void Announce(string text)
+        {
+            Dispatch(() => Speak(text));
         }
 
         public void SpeakTest(string text)
