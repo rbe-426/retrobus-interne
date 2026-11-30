@@ -108,7 +108,7 @@ export const DEFAULT_TEMPLATE = {
           <table style="font-size:11.5px;color:#475569;">
             <tr><td style="padding:2px 0;">Total brut :</td><td style="text-align:right;">{{TOTAL_BRUT}}</td></tr>
             <tr><td style="padding:2px 0;">Remise :</td><td style="text-align:right;">{{REMISE}}</td></tr>
-            <tr><td style="padding:2px 0;">Montant Total :</td><td style="text-align:right;">{{TOTAL_HT}}</td></tr>
+            <tr><td style="padding:2px 0;">Total après remise :</td><td style="text-align:right;">{{TOTAL_HT}}</td></tr>
             <tr><td style="padding:2px 0;">TVA :</td><td style="text-align:right;">{{TVA}}</td></tr>
             <tr><td colspan="2" style="border-top:1px solid #e2e8f0;padding-top:5px;"></td></tr>
             {{BLOC_TOTAUX}}
@@ -321,9 +321,13 @@ export const buildTemplateData = (doc = {}) => {
     LIBELLE_NET: hasDeposit ? 'Reste net à payer' : 'Net à payer',
     TITRE_CONDITIONS: isInvoice ? 'Conditions de règlement' : "Conditions de confirmation & d'acompte",
     BLOC_TOTAUX: hasDeposit
-      ? `<tr><td style="padding:2px 0;">Total ${totals.taxRate ? 'TTC' : ''} :</td><td style="text-align:right;">${escapeHtml(formatEUR(totals.total))}</td></tr>
-         <tr><td style="padding:2px 0;">Acompte ${isInvoice ? 'déjà versé' : 'à verser'} :</td><td style="text-align:right;">- ${escapeHtml(formatEUR(totals.deposit))}</td></tr>
-         <tr style="font-size:15px;font-weight:900;color:#0f172a;"><td>Reste net à payer :</td><td style="text-align:right;color:#e11d48;">${escapeHtml(formatEUR(totals.remaining))}</td></tr>`
+      ? (isInvoice
+        ? `<tr><td style="padding:2px 0;">Total à régler :</td><td style="text-align:right;">${escapeHtml(formatEUR(totals.total))}</td></tr>
+         <tr><td style="padding:2px 0;">Acompte déjà versé (déduit) :</td><td style="text-align:right;">- ${escapeHtml(formatEUR(totals.deposit))}</td></tr>
+         <tr style="font-size:15px;font-weight:900;color:#0f172a;"><td>Reste à payer :</td><td style="text-align:right;color:#e11d48;">${escapeHtml(formatEUR(totals.remaining))}</td></tr>`
+        : `<tr style="font-size:13px;font-weight:900;color:#0f172a;"><td>Total à régler :</td><td style="text-align:right;">${escapeHtml(formatEUR(totals.total))}</td></tr>
+         <tr><td style="padding:2px 0;">dont acompte à la validation :</td><td style="text-align:right;">${escapeHtml(formatEUR(totals.deposit))}</td></tr>
+         <tr><td style="padding:2px 0;">dont solde après l'évènement :</td><td style="text-align:right;">${escapeHtml(formatEUR(totals.remaining))}</td></tr>`)
       : `<tr style="font-size:15px;font-weight:900;color:#0f172a;"><td>Net à payer :</td><td style="text-align:right;color:#e11d48;">${escapeHtml(formatEUR(totals.total))}</td></tr>`,
     CONDITION_ACOMPTE: isInvoice
       ? (totals.deposit > 0
