@@ -28,7 +28,7 @@ import {
   FiTruck, FiPrinter, FiBook, FiSave, FiRefreshCw, FiDroplet
 } from 'react-icons/fi';
 import { fetchWithCSRF } from '../../lib/csrfClient.js';
-import { computeRoute, fuelStats } from '../../lib/routeCalc.js';
+import { computeRoute, fuelStats, parseStopsCsv, rememberPlace } from '../../lib/routeCalc.js';
 import AddressInput from '../AddressInput.jsx';
 import {
   DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_ID, computeTotals, formatEUR, lineTotal, preloadDefaultLogo, printHtml,
@@ -279,6 +279,23 @@ export default function DevisWizard({
     setTrip({ addresses: a });
   };
   const removeStop = (i) => setTrip({ addresses: pricing.trip.addresses.filter((_, idx) => idx !== i) });
+
+  // Import d'une liste d'arrêts CSV (export du Planning) : les coordonnées GPS sont mémorisées, pas de géocodage.
+  const importStopsFile = async (e, reverse = false) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      let stops = parseStopsCsv(await file.text());
+      if (!stops.length) throw new Error('Aucun arrêt avec coordonnées GPS dans ce fichier.');
+      if (reverse) stops = stops.reverse();
+      stops.forEach((s) => rememberPlace(s.label, s));
+      setTrip({ addresses: stops.map((s) => s.label), distanceKm: null, durationMin: null });
+      toast({ status: 'success', title: `${stops.length} arrêt(s) importé(s)`, description: 'Cliquez sur « Calculer le trajet ».' });
+    } catch (err) {
+      toast({ status: 'error', title: 'Import impossible', description: err.message });
+    }
+  };
 
   const handleComputeRoute = async () => {
     setRouteLoading(true);
@@ -568,6 +585,14 @@ export default function DevisWizard({
             })}
             <HStack wrap="wrap" spacing={4} pt={1}>
               <Button size="sm" leftIcon={<FiPlus />} variant="outline" onClick={addStop}>Ajouter un arrêt</Button>
+              <Button as="label" size="sm" variant="outline" cursor="pointer">
+                Importer des arrêts (CSV)
+                <input type="file" accept=".csv,.txt" hidden onChange={(e) => importStopsFile(e, false)} />
+              </Button>
+              <Button as="label" size="sm" variant="outline" cursor="pointer">
+                Importer en sens inverse
+                <input type="file" accept=".csv,.txt" hidden onChange={(e) => importStopsFile(e, true)} />
+              </Button>
               <Checkbox isChecked={trip.roundTrip} onChange={(e) => setTrip({ roundTrip: e.target.checked })}>Retour au point de départ</Checkbox>
               <HStack>
                 <Text fontSize="sm">Tarif au km (€)</Text>

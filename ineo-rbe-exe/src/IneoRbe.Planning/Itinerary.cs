@@ -217,6 +217,9 @@ namespace IneoRbe.Planning
             tools.Children.Add(Ui.Button("Chercher un lieu…", (s, e) => SearchPlace()));
             if (_others != null && _others.Count > 0) tools.Children.Add(Ui.Button("Correspondances…", (s, e) => ReviewMerges()));
             tools.Children.Add(Ui.Button("Fiche horaire (PDF)…", (s, e) => ImportTimetable()));
+            tools.Children.Add(Ui.Button("Exporter arrêts (CSV)…", (s, e) => ExportStops()));
+            tools.Children.Add(Ui.Button("Importer arrêts…", (s, e) => ImportStops(false)));
+            tools.Children.Add(Ui.Button("Importer en sens inverse…", (s, e) => ImportStops(true)));
             tools.Children.Add(Ui.Button("Supprimer l'arrêt", (s, e) => RemoveSelected()));
             tools.Children.Add(Ui.Button("▲", (s, e) => Move(-1)));
             tools.Children.Add(Ui.Button("▼", (s, e) => Move(1)));
@@ -626,6 +629,122 @@ namespace IneoRbe.Planning
                 _routeStatus.Text = "Plan exporté : " + dialog.FileName;
             }
             catch (Exception ex) { Ui.Error("Export impossible : " + ex.Message); }
+        }
+
+        // Liste d'arrêts en CSV (UTF-8, séparateur ;, décimale .) : réimportable dans un autre itinéraire (retour) et dans les devis URBEX.
+        private void ExportStops()
+        {
+            _grid.CommitEdit(DataGridEditingUnit.Row, true);
+            if (_stops.Count == 0) { Ui.Error("Aucun arrêt à exporter."); return; }
+            var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "CSV|*.csv", FileName = SafeFileName(Title) + " - arrêts.csv", Title = "Exporter les arrêts" };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                var rows = new List<string> { "ordre;ville;arret;latitude;longitude;minutes" };
+                for (var i = 0; i < _stops.Count; i++)
+                {
+                    var s = _stops[i];
+                    rows.Add(string.Join(";", new[] { (i + 1).ToString(CultureInfo.InvariantCulture), CsvCell(s.City), CsvCell(s.Label), s.Lat.ToString("0.000000", CultureInfo.InvariantCulture), s.Lng.ToString("0.000000", CultureInfo.InvariantCulture), s.Offset.HasValue ? s.Offset.Value.ToString(CultureInfo.InvariantCulture) : string.Empty }));
+                }
+                System.IO.File.WriteAllText(dialog.FileName, string.Join("\r\n", rows.ToArray()) + "\r\n", new System.Text.UTF8Encoding(true));
+                _routeStatus.Text = _stops.Count + " arrêt(s) exporté(s) : " + dialog.FileName;
+            }
+            catch (Exception ex) { Ui.Error("Export impossible : " + ex.Message); }
+        }
+
+        private static string CsvCell(string value)
+        {
+            value = (value ?? string.Empty).Replace("\r", " ").Replace("\n", " ");
+            return value.IndexOfAny(new[] { ';', '"' }) >= 0 ? "\"" + value.Replace("\"", "\"\"") + "\"" : value;
+        }
+
+        private static List<string> CsvSplit(string line, char separator)
+        {
+            var cells = new List<string>();
+            var sb = new System.Text.StringBuilder();
+            var quoted = false;
+            for (var i = 0; i < line.Length; i++)
+            {
+                var c = line[i];
+                if (quoted) { if (c == '"' && i + 1 < line.Length && line[i + 1] == '"') { sb.Append('"'); i++; } else if (c == '"') quoted = false; else sb.Append(c); }
+                else if (c == '"') quoted = true;
+                else if (c == separator) { cells.Add(sb.ToString().Trim()); sb.Length = 0; }
+                else sb.Append(c);
+            }
+            cells.Add(sb.ToString().Trim());
+            return cells;
+        }
+
+        private static bool TryNum(string text, out double value)
+        {
+            return double.TryParse((text ?? string.Empty).Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        }
+
+        // Import d'une liste d'arrêts CSV (colonnes repérées par leur titre : ville, arret/nom, latitude, longitude, minutes). reverse = trajet retour.
+        private void ImportStops(bool reverse)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "CSV|*.csv;*.txt", Title = reverse ? "Importer les arrêts en sens inverse" : "Importer des arrêts" };
+            if (dialog.ShowDialog(this) != true) return;
+            List<StopRow> imported;
+            try { imported = ParseStops(System.IO.File.ReadAllLines(dialog.FileName, System.Text.Encoding.UTF8)); }
+            catch (Exception ex) { Ui.Error("Lecture impossible : " + ex.Message); return; }
+            if (imported.Count == 0) { Ui.Error("Aucun arrêt avec coordonnées GPS trouvé dans ce fichier."); return; }
+            if (reverse)
+            {
+                imported.Reverse();
+                foreach (var s in imported) s.Offset = null; // les minutes de l'aller ne valent pas pour le retour
+            }
+            if (_stops.Count > 0)
+            {
+                var answer = System.Windows.MessageBox.Show(this, imported.Count + " arrêt(s) à importer.\n\nOui = remplacer les arrêts actuels\nNon = ajouter à la suite", "Importer des arrêts", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Cancel) return;
+                if (answer == MessageBoxResult.Yes) _stops.Clear();
+            }
+            foreach (var s in imported) _stops.Add(s);
+            _routeStatus.Text = imported.Count + " arrêt(s) importé(s). Utilisez « Recalculer le tracé » pour le nouveau parcours.";
+            Refresh();
+        }
+
+        private static List<StopRow> ParseStops(string[] lines)
+        {
+            var result = new List<StopRow>();
+            var rows = lines.Select(l => l.Trim('\uFEFF')).Where(l => l.Trim().Length > 0).ToList();
+            if (rows.Count == 0) return result;
+            var separator = rows[0].IndexOf(';') >= 0 ? ';' : (rows[0].IndexOf('\t') >= 0 ? '\t' : ',');
+            int iCity = 1, iLabel = 2, iLat = 3, iLng = 4, iMin = 5;
+            var first = CsvSplit(rows[0], separator);
+            var hasHeader = !first.Any(c => { double d; return TryNum(c, out d) && c.IndexOf('.') >= 0; });
+            if (hasHeader)
+            {
+                Func<string[], int, int> find = (names, fallback) =>
+                {
+                    for (var i = 0; i < first.Count; i++) { var h = first[i].ToLowerInvariant(); if (names.Any(n => h == n)) return i; }
+                    return fallback;
+                };
+                iCity = find(new[] { "ville", "commune", "city" }, -1);
+                iLabel = find(new[] { "arret", "arrêt", "nom", "label", "name" }, 2);
+                iLat = find(new[] { "latitude", "lat" }, 3);
+                iLng = find(new[] { "longitude", "lng", "lon", "long" }, 4);
+                iMin = find(new[] { "minutes", "min", "offset" }, -1);
+                rows.RemoveAt(0);
+            }
+            foreach (var row in rows)
+            {
+                var c = CsvSplit(row, separator);
+                double lat, lng;
+                if (iLat >= c.Count || iLng >= c.Count || !TryNum(c[iLat], out lat) || !TryNum(c[iLng], out lng)) continue;
+                if (Math.Abs(lat) > 90 || Math.Abs(lng) > 180) continue;
+                double minutes;
+                result.Add(new StopRow
+                {
+                    City = iCity >= 0 && iCity < c.Count ? c[iCity] : string.Empty,
+                    Label = iLabel >= 0 && iLabel < c.Count ? c[iLabel] : string.Empty,
+                    Lat = Math.Round(lat, 6),
+                    Lng = Math.Round(lng, 6),
+                    Offset = iMin >= 0 && iMin < c.Count && TryNum(c[iMin], out minutes) ? (int?)(int)Math.Round(minutes) : null
+                });
+            }
+            return result;
         }
 
         private static string SafeFileName(string name)

@@ -127,6 +127,48 @@ export const rememberPlace = (label, place) => {
   if (label && Number.isFinite(place?.lat)) placeCache.set(normalizeSearchText(label), { label, lat: place.lat, lng: place.lng });
 };
 
+const splitCsvLine = (line, sep) => {
+  const cells = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i += 1; } else if (c === '"') quoted = false; else cur += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) { cells.push(cur.trim()); cur = ''; } else cur += c;
+  }
+  cells.push(cur.trim());
+  return cells;
+};
+
+/** Liste d'arrêts CSV exportée du Planning (ordre;ville;arret;latitude;longitude;minutes) → [{ label, lat, lng }]. */
+export const parseStopsCsv = (text) => {
+  const rows = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
+  if (!rows.length) return [];
+  const sep = rows[0].includes(';') ? ';' : rows[0].includes('\t') ? '\t' : ',';
+  const toNum = (v) => Number(String(v ?? '').replace(',', '.'));
+  const first = splitCsvLine(rows[0], sep);
+  const hasHeader = !first.some((c) => /\d\.\d/.test(c));
+  const col = (names, fallback) => {
+    const i = first.findIndex((h) => names.includes(h.toLowerCase()));
+    return i >= 0 ? i : fallback;
+  };
+  const iCity = hasHeader ? col(['ville', 'commune', 'city'], -1) : 1;
+  const iLabel = hasHeader ? col(['arret', 'arrêt', 'nom', 'label', 'name'], 2) : 2;
+  const iLat = hasHeader ? col(['latitude', 'lat'], 3) : 3;
+  const iLng = hasHeader ? col(['longitude', 'lng', 'lon', 'long'], 4) : 4;
+  return rows.slice(hasHeader ? 1 : 0).map((row) => {
+    const c = splitCsvLine(row, sep);
+    const lat = toNum(c[iLat]);
+    const lng = toNum(c[iLng]);
+    if (!c[iLat] || !c[iLng] || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    const name = c[iLabel] || '';
+    const city = iCity >= 0 ? c[iCity] || '' : '';
+    return { label: city && name ? `${name}, ${city}` : name || city || `${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng };
+  }).filter(Boolean);
+};
+
 /** Suggestions pour l'auto-complétion : carnet d'adresses puis BAN + Photon fusionnés. */
 export const searchPlaces = async (query, { limit = 6 } = {}) => {
   const q = String(query || '').trim();
