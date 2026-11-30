@@ -325,7 +325,7 @@ export const buildTemplateData = (doc = {}) => {
         ? `<tr><td style="padding:2px 0;">Total à régler :</td><td style="text-align:right;">${escapeHtml(formatEUR(totals.total))}</td></tr>
          <tr><td style="padding:2px 0;">Acompte déjà versé (déduit) :</td><td style="text-align:right;">- ${escapeHtml(formatEUR(totals.deposit))}</td></tr>
          <tr style="font-size:15px;font-weight:900;color:#0f172a;"><td>Reste à payer :</td><td style="text-align:right;color:#e11d48;">${escapeHtml(formatEUR(totals.remaining))}</td></tr>`
-        : `<tr style="font-size:13px;font-weight:900;color:#0f172a;"><td>Total à régler :</td><td style="text-align:right;">${escapeHtml(formatEUR(totals.total))}</td></tr>
+        : `<tr style="font-size:15px;font-weight:900;color:#0f172a;"><td>Total à régler :</td><td style="text-align:right;color:#e11d48;">${escapeHtml(formatEUR(totals.total))}</td></tr>
          <tr><td style="padding:2px 0;">dont acompte à la validation :</td><td style="text-align:right;">${escapeHtml(formatEUR(totals.deposit))}</td></tr>
          <tr><td style="padding:2px 0;">dont solde après l'évènement :</td><td style="text-align:right;">${escapeHtml(formatEUR(totals.remaining))}</td></tr>`)
       : `<tr style="font-size:15px;font-weight:900;color:#0f172a;"><td>Net à payer :</td><td style="text-align:right;color:#e11d48;">${escapeHtml(formatEUR(totals.total))}</td></tr>`,
