@@ -555,7 +555,68 @@ namespace IneoRbe.Planning
             }, error => { _routeStatus.Text = string.Empty; Ui.Error(error); });
         }
 
-        private bool IsMoving { get { return _moveStop != null || _movePath >= 0; } }
+        private bool IsMoving { get { return _moveStop != null || _movePath >= 0 || _viaFrom >= 0; } }
+
+        private int _viaFrom = -1;
+        private int _viaCutA, _viaCutB;
+
+        // Indice, dans le tracé, du point le plus proche de chaque arrêt (en avançant dans le tracé, dans l'ordre des arrêts).
+        private List<int> StopCuts()
+        {
+            var cuts = new List<int>();
+            var from = 0;
+            foreach (var s in _stops)
+            {
+                var best = double.MaxValue; var idx = from;
+                for (var i = from; i < _path.Count; i++)
+                {
+                    var d = Meters(s.Lat, s.Lng, _path[i].X, _path[i].Y);
+                    if (d < best) { best = d; idx = i; }
+                }
+                cuts.Add(idx);
+                from = idx;
+            }
+            return cuts;
+        }
+
+        // Tronçon entre deux arrêts : l'utilisateur clique un point de passage (site propre, autre rue), le tronçon est recalculé via ce point.
+        private void BeginReroute(int pathIndex)
+        {
+            var cuts = StopCuts();
+            var leg = -1;
+            for (var i = 0; i < cuts.Count - 1; i++) if (cuts[i] <= pathIndex) leg = i;
+            if (leg < 0 || cuts[leg + 1] <= cuts[leg]) { Ui.Error("Tronçon introuvable : calculez d'abord le tracé (Recalculer le tracé)."); return; }
+            _viaFrom = leg; _viaCutA = cuts[leg]; _viaCutB = cuts[leg + 1];
+            _hint.Text = "Tronçon « " + _stops[leg].Label + " → " + _stops[leg + 1].Label + " » : cliquez sur la carte le point par où il doit passer (site propre, autre rue). Échap ou clic droit = annuler.";
+        }
+
+        private void ApplyReroute(double lat, double lng)
+        {
+            var leg = _viaFrom; var a = _viaCutA; var b = _viaCutB;
+            _viaFrom = -1;
+            UpdateHint();
+            var points = new List<object>
+            {
+                new Dictionary<string, object> { { "lat", _stops[leg].Lat }, { "lng", _stops[leg].Lng }, { "label", _stops[leg].Label ?? string.Empty } },
+                new Dictionary<string, object> { { "lat", Math.Round(lat, 6) }, { "lng", Math.Round(lng, 6) }, { "label", "Passage" } },
+                new Dictionary<string, object> { { "lat", _stops[leg + 1].Lat }, { "lng", _stops[leg + 1].Lng }, { "label", _stops[leg + 1].Label ?? string.Empty } },
+            };
+            var body = new Dictionary<string, object> { { "points", points }, { "vehicle", VehicleBody() }, { "analyze", false } };
+            _routeStatus.Text = "Recalcul du tronçon…";
+            Ui.Run(Dispatcher, () => Api.Send("POST", "/ineo/bus-route", body), result =>
+            {
+                var road = ReadRoad(result);
+                if (road.Count < 2 || Json.Str(result, "engine") == "straight" || b >= _path.Count) { _routeStatus.Text = string.Empty; Ui.Error("Aucun itinéraire trouvé par ce point."); return; }
+                var next = new List<Point>(_path.Take(a));
+                next.AddRange(road);
+                next.AddRange(_path.Skip(b + 1));
+                _path.Clear();
+                _path.AddRange(next);
+                _segments.Clear();
+                _routeStatus.Text = "Tronçon « " + _stops[leg].Label + " → " + _stops[leg + 1].Label + " » recalculé par le point choisi.";
+                Refresh();
+            }, error => { _routeStatus.Text = string.Empty; Ui.Error(error); });
+        }
 
         private void OnMapRightClicked(double lat, double lng)
         {
@@ -587,6 +648,13 @@ namespace IneoRbe.Planning
                 _hint.Text = "Déplacement : le point suit le curseur. Clic = poser, Échap ou clic droit = annuler.";
             };
             menu.Items.Add(item);
+            if (stop == null)
+            {
+                var reroute = new MenuItem { Header = "Faire passer ce tronçon ailleurs (site propre, autre rue)…" };
+                var index = pathIndex;
+                reroute.Click += (s, e) => BeginReroute(index);
+                menu.Items.Add(reroute);
+            }
             menu.IsOpen = true;
         }
 
@@ -608,7 +676,7 @@ namespace IneoRbe.Planning
 
         private void EndMove()
         {
-            _moveStop = null; _movePath = -1;
+            _moveStop = null; _movePath = -1; _viaFrom = -1;
             UpdateHint();
             Refresh();
         }
@@ -774,6 +842,7 @@ namespace IneoRbe.Planning
 
         private void OnMapClicked(double lat, double lng)
         {
+            if (_viaFrom >= 0) { ApplyReroute(lat, lng); return; }
             if (IsMoving) { EndMove(); return; }
             var target = new Point(Math.Round(lat, 6), Math.Round(lng, 6));
             if (_modePath.IsChecked == true)
