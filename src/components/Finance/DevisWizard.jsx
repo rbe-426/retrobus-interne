@@ -289,8 +289,19 @@ export default function DevisWizard({
       let stops = parseStopsCsv(await file.text());
       if (!stops.length) throw new Error('Aucun arrêt avec coordonnées GPS dans ce fichier.');
       if (reverse) stops = stops.reverse();
-      stops.forEach((s) => rememberPlace(s.label, s));
-      setTrip({ addresses: stops.map((s) => s.label), distanceKm: null, durationMin: null });
+      // Libellés uniques (deux arrêts de même nom à des endroits différents) ; coordonnées conservées dans le devis.
+      const used = new Map();
+      const known = {};
+      stops.forEach((s) => {
+        const n = (used.get(s.label) || 0) + 1;
+        used.set(s.label, n);
+        const same = known[s.label];
+        if (same && Math.abs(same.lat - s.lat) < 1e-5 && Math.abs(same.lng - s.lng) < 1e-5) return;
+        if (same) s.label = `${s.label} (${n})`;
+        known[s.label] = { lat: s.lat, lng: s.lng };
+        rememberPlace(s.label, s);
+      });
+      setTrip({ addresses: stops.map((s) => s.label), known, distanceKm: null, durationMin: null });
       toast({ status: 'success', title: `${stops.length} arrêt(s) importé(s)`, description: 'Cliquez sur « Calculer le trajet ».' });
     } catch (err) {
       toast({ status: 'error', title: 'Import impossible', description: err.message });
@@ -301,7 +312,7 @@ export default function DevisWizard({
     setRouteLoading(true);
     setRouteError('');
     try {
-      const r = await computeRoute(pricing.trip.addresses, { roundTrip: pricing.trip.roundTrip });
+      const r = await computeRoute(pricing.trip.addresses, { roundTrip: pricing.trip.roundTrip, known: pricing.trip.known || {} });
       setTrip({
         points: r.points, geometry: r.geometry, distanceKm: r.distanceKm,
         durationMin: r.durationMin, source: r.source,

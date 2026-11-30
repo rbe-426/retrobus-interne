@@ -268,12 +268,18 @@ export const fuelStats = (trip = {}) => {
   };
 };
 
-export const computeRoute = async (addresses, { roundTrip = false } = {}) => {
+export const computeRoute = async (addresses, { roundTrip = false, known = {} } = {}) => {
   const cleaned = addresses.map(a => String(a || '').trim()).filter(Boolean);
   if (cleaned.length < 2) throw new Error('Saisissez au moins un départ et une arrivée');
 
+  // Les arrêts importés (CSV) gardent leurs coordonnées GPS exactes : aucun géocodage.
   const points = [];
   for (let i = 0; i < cleaned.length; i++) {
+    const fixed = known[cleaned[i]];
+    if (fixed && Number.isFinite(fixed.lat) && Number.isFinite(fixed.lng)) {
+      points.push({ label: cleaned[i], lat: fixed.lat, lng: fixed.lng });
+      continue;
+    }
     if (i > 0) await sleep(400);
     points.push(await geocodeAddress(cleaned[i]));
   }
