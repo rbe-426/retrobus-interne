@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="fr.retrobus.ineorbe"
-    android:versionCode="2611031"
-    android:versionName="26.11.031" >
+    android:versionCode="2611032"
+    android:versionName="26.11.032" >
 
     <uses-sdk
         android:minSdkVersion="29"
-        android:targetSdkVersion="35" />
+        android:targetSdkVersion="36" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

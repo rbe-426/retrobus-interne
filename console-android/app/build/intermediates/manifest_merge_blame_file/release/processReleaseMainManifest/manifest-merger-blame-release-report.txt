@@ -1,12 +1,12 @@
 1<?xml version="1.0" encoding="utf-8"?>
 2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
 3    package="fr.retrobus.ineorbe"
-4    android:versionCode="2611031"
-5    android:versionName="26.11.031" >
+4    android:versionCode="2611032"
+5    android:versionName="26.11.032" >
 6
 7    <uses-sdk
 8        android:minSdkVersion="29"
-9        android:targetSdkVersion="35" />
+9        android:targetSdkVersion="36" />
 10
 11    <uses-permission android:name="android.permission.INTERNET" />
 11-->C:\Dev\RETROBUS_ESSONNE\Interne\console-android\app\src\main\AndroidManifest.xml:4:5-67
