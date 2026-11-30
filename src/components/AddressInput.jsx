@@ -98,9 +98,9 @@ export default function AddressInput({ value, onChange, placeholder = 'Adresse',
                 onClick={() => { setBookName(''); save.onToggle(); }}
               />
             </PopoverTrigger>
-            <PopoverContent w="260px">
-              <PopoverArrow />
-              <PopoverBody>
+            <PopoverContent w="260px" bg="white" borderColor="gray.200" shadow="lg" zIndex={2000}>
+              <PopoverArrow bg="white" />
+              <PopoverBody bg="white" borderRadius="md">
                 <VStack align="stretch" spacing={2}>
                   <Text fontSize="xs" color="gray.600">Nom du lieu dans le carnet</Text>
                   <Input size="sm" autoFocus value={bookName} placeholder="Ex : Dépôt, Musée…" onChange={(e) => setBookName(e.target.value)}
