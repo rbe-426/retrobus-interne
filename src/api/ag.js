@@ -34,6 +34,7 @@ export const agAPI = {
   publishedAmendments: () => apiClient.get('/api/ag/amendments/published'),
   listAmendments: () => apiClient.get('/api/ag/amendments'),
   rejectAmendment: (id, data) => apiClient.post(`/api/ag/amendments/${encodeURIComponent(id)}/reject`, data),
+  declareAmendment: (id, data) => apiClient.post(`/api/ag/amendments/${encodeURIComponent(id)}/declare`, data),
   publishAmendment: (id, published = true) => apiClient.post(`/api/ag/amendments/${encodeURIComponent(id)}/publish`, { published }),
   publishAllAmendments: () => apiClient.post('/api/ag/amendments/publish-all', {}),
   amendmentToVote: (id) => apiClient.post(`/api/ag/amendments/${encodeURIComponent(id)}/to-vote`, {}),

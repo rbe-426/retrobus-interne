@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
-  Alert, AlertIcon, Badge, Box, Button, Checkbox, Container, Divider, FormControl, FormLabel, Heading, HStack, Input,
+  Alert, AlertIcon, Badge, Box, Button, Checkbox, Container, Divider, Flex, FormControl, FormLabel, Heading, HStack, Input,
   Select, Stack, Switch, Tab, TabList, TabPanel, TabPanels, Tabs, Text, Textarea, useToast, Wrap
 } from '@chakra-ui/react';
 import { agAPI, AMENDMENT_REASON_LABELS, REJECTION_KIND_LABELS } from '../api/ag.js';
@@ -19,6 +19,7 @@ const SECTIONS = [{ label: 'Assemblée générale', items: [
 
 const STATUS_LABELS = {
   SUBMITTED: ['Déposé', 'blue'],
+  ADMISSIBLE: ['Déclaré (secret)', 'orange'],
   VOTE: ['Soumis au vote', 'purple'],
   ADOPTED: ['Adopté', 'green'],
   REJECTED: ['Rejeté', 'red'],
@@ -218,7 +219,9 @@ function DocumentsPanel() {
 function AmendmentsPanel({ onChanged }) {
   const toast = useToast();
   const [amendments, setAmendments] = useState([]);
-  const [rejecting, setRejecting] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [declaring, setDeclaring] = useState(false);
+  const [admissible, setAdmissible] = useState(true);
   const [kind, setKind] = useState('LEGAL');
   const [note, setNote] = useState('');
   const [publishNow, setPublishNow] = useState(false);
@@ -240,7 +243,7 @@ function AmendmentsPanel({ onChanged }) {
     try {
       await action();
       toast({ status: 'success', title: success });
-      setRejecting(null);
+      setDeclaring(false);
       setNote('');
       load();
       onChanged?.();
@@ -259,8 +262,11 @@ function AmendmentsPanel({ onChanged }) {
     list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt) || (a.authorName || '').localeCompare(b.authorName || ''));
   });
 
+  const selected = amendments.find((a) => a.id === selectedId) || null;
+
   return (
-    <Stack spacing={6}>
+    <Flex direction={{ base: 'column', xl: 'row' }} gap={6} align="flex-start">
+    <Stack spacing={6} flex={{ base: 'none', xl: 1 }} minW={0} w="full">
       {!amendments.length && <Text color="gray.500">Aucun amendement déposé.</Text>}
       {amendments.some((a) => ['ADOPTED', 'REJECTED', 'NOT_ADOPTED'].includes(a.status) && !a.published) && (
         <Button alignSelf="flex-start" size="sm" colorScheme="green" onClick={() => run(() => agAPI.publishAllAmendments(), 'Brouillons publiés')}>Tout publier (effet de séance)</Button>
@@ -272,7 +278,7 @@ function AmendmentsPanel({ onChanged }) {
             {items.map((amendment) => {
               const [label, color] = STATUS_LABELS[amendment.status] || [amendment.status, 'gray'];
               return (
-                <Box key={amendment.id} borderWidth="1px" borderRadius="md" p={3} bg="white">
+                <Box key={amendment.id} borderWidth="2px" borderColor={selectedId === amendment.id ? 'rbe.500' : 'gray.200'} borderRadius="md" p={3} bg="white" cursor="pointer" onClick={() => { setSelectedId(amendment.id); setDeclaring(false); }}>
                   <HStack justify="space-between" wrap="wrap" mb={1}>
                     <Text fontWeight="bold">{amendment.articleLabel}</Text>
                     <HStack>
@@ -294,32 +300,9 @@ function AmendmentsPanel({ onChanged }) {
                   )}
                   {amendment.vote && <Text mt={1} fontSize="sm">Vote : {amendment.vote.pour} pour · {amendment.vote.contre} contre</Text>}
                   {['ADOPTED', 'REJECTED', 'NOT_ADOPTED'].includes(amendment.status) && (
-                    <Button mt={2} size="xs" colorScheme={amendment.published ? 'gray' : 'green'} onClick={() => run(() => agAPI.publishAmendment(amendment.id, !amendment.published), amendment.published ? 'Décision dépubliée' : 'Décision publiée')}>
+                    <Button mt={2} size="xs" colorScheme={amendment.published ? 'gray' : 'green'} onClick={(event) => { event.stopPropagation(); run(() => agAPI.publishAmendment(amendment.id, !amendment.published), amendment.published ? 'Décision dépubliée' : 'Décision publiée'); }}>
                       {amendment.published ? 'Dépublier' : 'Publier'}
                     </Button>
-                  )}
-                  {amendment.status === 'SUBMITTED' && (
-                    rejecting === amendment.id ? (
-                      <Stack mt={3} spacing={2}>
-                        <Select size="sm" value={kind} onChange={(event) => setKind(event.target.value)}>
-                          <option value="LEGAL">Motif légal</option>
-                          <option value="STATUTAIRE">Motif statutaire</option>
-                          <option value="ILLISIBLE">Amendement illisible / incompréhensible</option>
-                          <option value="AUTRE">Autre motif</option>
-                        </Select>
-                        <Input size="sm" placeholder="Précision (optionnel)" value={note} onChange={(event) => setNote(event.target.value)} />
-                        <Checkbox size="sm" isChecked={publishNow} onChange={(event) => setPublishNow(event.target.checked)}>Publier immédiatement (sinon brouillon)</Checkbox>
-                        <HStack>
-                          <Button size="sm" colorScheme="red" onClick={() => run(() => agAPI.rejectAmendment(amendment.id, { kind, note, publish: publishNow }), 'Amendement rejeté')}>Confirmer le rejet</Button>
-                          <Button size="sm" variant="ghost" onClick={() => setRejecting(null)}>Annuler</Button>
-                        </HStack>
-                      </Stack>
-                    ) : (
-                      <HStack mt={3}>
-                        <Button size="sm" colorScheme="purple" onClick={() => run(() => agAPI.amendmentToVote(amendment.id), 'Scrutin créé (onglet Scrutins)')}>Passer en vote</Button>
-                        <Button size="sm" colorScheme="red" variant="outline" onClick={() => setRejecting(amendment.id)}>Rejeter</Button>
-                      </HStack>
-                    )
                   )}
                 </Box>
               );
@@ -327,7 +310,67 @@ function AmendmentsPanel({ onChanged }) {
           </Stack>
         </Box>
       ))}
-    </Stack>
+      </Stack>
+      <Box flex={{ base: 'none', xl: 1 }} minW={0} position={{ xl: 'sticky' }} top={{ xl: '170px' }} alignSelf="flex-start" w="full">
+        {!selected ? (
+          <Box borderWidth="1px" borderRadius="md" p={6} bg="white" color="gray.500">Sélectionnez un amendement pour voir l'article concerné et l'instruire.</Box>
+        ) : (
+          <Stack spacing={4} borderWidth="1px" borderRadius="md" p={4} bg="white">
+            <Box>
+              <Text fontSize="xs" fontWeight="700" color="rbe.600" textTransform="uppercase">{selected.documentTitle}</Text>
+              <Heading size="md">{selected.articleLabel}</Heading>
+            </Box>
+            <Box>
+              <Text fontSize="xs" fontWeight="700" color="gray.500" textTransform="uppercase" mb={1}>Article actuel</Text>
+              <Text whiteSpace="pre-wrap" fontSize="sm" bg="gray.50" p={3} borderRadius="md" maxH="260px" overflowY="auto">{selected.articleBody || 'Aucun texte.'}</Text>
+            </Box>
+            <Box>
+              <Text fontSize="xs" fontWeight="700" color="gray.500" textTransform="uppercase" mb={1}>Amendement proposé par {selected.authorName}</Text>
+              <Text whiteSpace="pre-wrap" fontSize="sm" bg="blue.50" p={3} borderRadius="md">{selected.proposedText}</Text>
+              {selected.justification && <Text mt={1} fontSize="sm" fontStyle="italic">{selected.justification}</Text>}
+            </Box>
+            {selected.status === 'ADMISSIBLE' && selected.rejectionNote && (
+              <Text fontSize="sm" color="orange.700"><strong>Commentaire (non public) :</strong> {selected.rejectionNote}</Text>
+            )}
+            {['SUBMITTED', 'ADMISSIBLE'].includes(selected.status) && (
+              declaring ? (
+                <Stack spacing={2} borderTopWidth="1px" pt={3}>
+                  <Text fontSize="sm" fontWeight="700">Déclarer l'amendement</Text>
+                  <Select size="sm" value={admissible ? 'OK' : 'KO'} onChange={(event) => setAdmissible(event.target.value === 'OK')}>
+                    <option value="OK">Recevable</option>
+                    <option value="KO">Irrecevable</option>
+                  </Select>
+                  {!admissible && (
+                    <Select size="sm" value={kind} onChange={(event) => setKind(event.target.value)}>
+                      <option value="LEGAL">Motif légal</option>
+                      <option value="STATUTAIRE">Motif statutaire</option>
+                      <option value="ILLISIBLE">Amendement illisible / incompréhensible</option>
+                      <option value="AUTRE">Autre motif</option>
+                    </Select>
+                  )}
+                  <Textarea size="sm" rows={3} placeholder="Commentaire" value={note} onChange={(event) => setNote(event.target.value)} />
+                  {!admissible && <Checkbox size="sm" isChecked={publishNow} onChange={(event) => setPublishNow(event.target.checked)}>Publier immédiatement (sinon brouillon)</Checkbox>}
+                  <Text fontSize="xs" color="gray.500">La décision reste secrète pour les adhérents jusqu'au vote{admissible ? '' : ' ou à la publication'}.</Text>
+                  <HStack>
+                    <Button size="sm" colorScheme={admissible ? 'green' : 'red'} onClick={() => run(() => agAPI.declareAmendment(selected.id, { admissible, kind, note, publish: publishNow }), admissible ? 'Déclaré recevable' : 'Déclaré irrecevable')}>Valider la déclaration</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setDeclaring(false)}>Annuler</Button>
+                  </HStack>
+                </Stack>
+              ) : (
+                <HStack borderTopWidth="1px" pt={3} wrap="wrap">
+                  <Button size="sm" colorScheme="orange" onClick={() => { setAdmissible(true); setNote(selected.rejectionNote || ''); setDeclaring(true); }}>
+                    {selected.status === 'ADMISSIBLE' ? 'Modifier la déclaration' : 'Déclarer l\'amendement'}
+                  </Button>
+                  {selected.status === 'ADMISSIBLE' && (
+                    <Button size="sm" colorScheme="purple" onClick={() => run(() => agAPI.amendmentToVote(selected.id), 'Scrutin créé (onglet Scrutins)')}>Passer au vote</Button>
+                  )}
+                </HStack>
+              )
+            )}
+          </Stack>
+        )}
+      </Box>
+    </Flex>
   );
 }
 
