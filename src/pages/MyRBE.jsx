@@ -247,6 +247,9 @@ export default function MyRBE() {
     }
 
     // Vérifier les rôles requis
+    if (card.id === 'amendments' && roles.some((role) => ['CLIENT', 'GUEST', 'PRESTATAIRE'].includes(role))) {
+      return false;
+    }
     if (card.requiredRole && !hasExplicitCardAccess && !card.requiredRole.some(role => roles.includes(role))) {
       return false;
     }

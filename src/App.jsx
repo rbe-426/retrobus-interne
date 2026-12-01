@@ -13,11 +13,19 @@ import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import { isAmendmentsOpen, AMENDMENTS_PRE_OPEN_ROLES } from "./config/myrbeCards";
 
 // Amendements : ouverts à tous dès le 1er décembre 2026, sinon ADMIN/PRÉSIDENT (ou localhost).
+// Les comptes externes (clients, invités, prestataires URBEX) n'y ont jamais accès.
+const AMENDMENTS_DENIED_ROLES = ['CLIENT', 'GUEST', 'PRESTATAIRE'];
 function AmendmentsGate({ children, public: isPublicRoute = false }) {
+  const { isAuthenticated } = useUser();
   if (isAmendmentsOpen()) {
-    return isPublicRoute ? children : <ProtectedRoute>{children}</ProtectedRoute>;
+    if (isPublicRoute && !isAuthenticated) return children;
+    return (
+      <ProtectedRoute>
+        <RoleProtectedRoute deniedRoles={AMENDMENTS_DENIED_ROLES}>{children}</RoleProtectedRoute>
+      </ProtectedRoute>
+    );
   }
-  return <RoleProtectedRoute allowedRoles={AMENDMENTS_PRE_OPEN_ROLES}>{children}</RoleProtectedRoute>;
+  return <RoleProtectedRoute allowedRoles={AMENDMENTS_PRE_OPEN_ROLES} deniedRoles={AMENDMENTS_DENIED_ROLES}>{children}</RoleProtectedRoute>;
 }
 import PermissionProtectedRoute from "./components/PermissionProtectedRoute";
 import MyRBEPermissionGate from "./components/MyRBEPermissionGate";
