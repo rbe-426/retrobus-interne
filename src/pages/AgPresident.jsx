@@ -274,7 +274,7 @@ function AmendmentsPanel({ onChanged }) {
       {Object.entries(grouped).map(([docTitle, items]) => (
         <Box key={docTitle}>
           <Heading size="sm" mb={3}>{docTitle}</Heading>
-          <Stack spacing={3}>
+          <Box display="grid" gap={3} gridTemplateColumns="repeat(auto-fill, minmax(300px, 1fr))">
             {items.map((amendment) => {
               const [label, color] = STATUS_LABELS[amendment.status] || [amendment.status, 'gray'];
               return (
@@ -291,7 +291,7 @@ function AmendmentsPanel({ onChanged }) {
                   <Text fontSize="sm" color="gray.600" mb={2}>
                     {amendment.authorName && <strong>{amendment.authorName}</strong>} · {new Date(amendment.createdAt).toLocaleString('fr-FR')} · {AMENDMENT_REASON_LABELS[amendment.reason] || amendment.reason}
                   </Text>
-                  <Text mt={2} whiteSpace="pre-wrap" fontSize="sm">{amendment.proposedText}</Text>
+                  <Text mt={2} whiteSpace="pre-wrap" fontSize="sm" noOfLines={5}>{amendment.proposedText}</Text>
                   {amendment.justification && <Text mt={1} fontSize="sm" fontStyle="italic" color="gray.700">{amendment.justification}</Text>}
                   {amendment.rejectionKind && (
                     <Text mt={1} fontSize="sm" color="red.700">
@@ -307,11 +307,11 @@ function AmendmentsPanel({ onChanged }) {
                 </Box>
               );
             })}
-          </Stack>
+          </Box>
         </Box>
       ))}
       </Stack>
-      <Box flex={{ base: 'none', xl: 1 }} minW={0} position={{ xl: 'sticky' }} top={{ xl: '170px' }} alignSelf="flex-start" w="full">
+      <Box flex={{ base: 'none', xl: '0 0 42%' }} minW={0} position={{ xl: 'sticky' }} top={{ xl: '170px' }} alignSelf="flex-start" w="full">
         {!selected ? (
           <Box borderWidth="1px" borderRadius="md" p={6} bg="white" color="gray.500">Sélectionnez un amendement pour voir l'article concerné et l'instruire.</Box>
         ) : (
@@ -493,7 +493,7 @@ export default function AgPresident() {
       {error && <Alert status="error" mb={4}><AlertIcon />{error}</Alert>}
       {data && !data.session && <CreateSession reload={reload} />}
       {data?.session && (
-        <Box maxW="4xl">
+        <Box maxW={section === 'amendments' ? 'none' : '4xl'}>
           {section === 'session' && <SessionPanel data={data} reload={reload} />}
           {section === 'documents' && <DocumentsPanel />}
           {section === 'amendments' && <AmendmentsPanel onChanged={() => setRefreshKey((key) => key + 1)} />}
