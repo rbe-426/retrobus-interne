@@ -130,10 +130,10 @@ export default function AgPublic() {
                   }>
                     <CardBody>
                       <Stack spacing={2}>
-                        <Box display="flex" justifyContent="space-between" alignItems="start" gap={4}>
-                          <Box flex={1}>
-                            <Heading size="sm" mb={1}>                            {amendment.documentTitle} — {amendment.articleLabel}</Heading>
-                                                        <Text fontSize="sm" color="gray.600">{AMENDMENT_REASON_LABELS[amendment.reason] || amendment.reason}</Text>
+                        <Box display="flex" flexDirection={{ base: 'column', sm: 'row' }} justifyContent="space-between" alignItems="start" gap={{ base: 2, sm: 4 }}>
+                          <Box flex={1} minW={0}>
+                            <Heading size="sm" mb={1} wordBreak="break-word">{amendment.documentTitle} — {amendment.articleLabel}</Heading>
+                            <Text fontSize="sm" color="gray.600">{AMENDMENT_REASON_LABELS[amendment.reason] || amendment.reason}</Text>
                           </Box>
                           {getStatusBadge(amendment.status)}
                         </Box>
@@ -209,8 +209,9 @@ export default function AgPublic() {
                 <Heading size="lg" mb={6}>{selectedDocument.title}</Heading>
                 {selectedDocument.articles.map((article, index) => (
                   <Box key={article.id} py={5} borderTopWidth="1px" borderColor="gray.200" {...(index === selectedDocument.articles.length - 1 ? { borderBottomWidth: '1px' } : {})}>
-                    <Box display="flex" justifyContent="space-between" alignItems="center" gap={4} mb={2}>
-                      <Heading size="md">{article.label}</Heading>
+                    <Box display="flex" flexDirection={{ base: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ base: 'stretch', sm: 'center' }} gap={{ base: 3, sm: 4 }} mb={2}>
+                      <Heading size={{ base: 'sm', md: 'md' }} minW={0} wordBreak="break-word">{article.label}</Heading>
+                      <Box alignSelf={{ base: 'flex-start', sm: 'center' }} flexShrink={0}>
                       {isAuthenticated ? (
                         <AmendmentButton
                           onClick={() => handleAmendmentClick(selectedDocument.id, article.id, article, selectedDocument)}
@@ -220,6 +221,7 @@ export default function AgPublic() {
                           Se connecter
                         </Button>
                       )}
+                      </Box>
                     </Box>
                     {article.body && (
                       <Text whiteSpace="pre-wrap" color="gray.700">
@@ -235,7 +237,7 @@ export default function AgPublic() {
       </Stack>
 
       {/* Modal de dépôt d'amendement */}
-      <Modal isOpen={modal.isOpen} onClose={modal.onClose} size="lg">
+      <Modal isOpen={modal.isOpen} onClose={modal.onClose} size={{ base: 'full', md: 'lg' }} scrollBehavior="inside">
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>
@@ -277,14 +279,15 @@ export default function AgPublic() {
                   />
                 </FormControl>
 
-                <Stack direction="row" spacing={3} justify="flex-end">
-                  <Button variant="outline" onClick={modal.onClose} isDisabled={submitting}>
+                <Stack direction={{ base: 'column-reverse', sm: 'row' }} spacing={3} justify="flex-end">
+                  <Button variant="outline" onClick={modal.onClose} isDisabled={submitting} w={{ base: 'full', sm: 'auto' }}>
                     Annuler
                   </Button>
                   <Button 
                     colorScheme="blue" 
                     onClick={handleSubmitAmendment}
                     isLoading={submitting}
+                    w={{ base: 'full', sm: 'auto' }}
                   >
                     Déposer l'amendement
                   </Button>
