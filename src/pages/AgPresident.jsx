@@ -19,10 +19,10 @@ const SECTIONS = [{ label: 'Assemblée générale', items: [
 
 const STATUS_LABELS = {
   SUBMITTED: ['Déposé', 'blue'],
-  ADMISSIBLE: ['Déclaré (secret)', 'orange'],
+  ADMISSIBLE: ['Recevable', 'green'],
   VOTE: ['Soumis au vote', 'purple'],
   ADOPTED: ['Adopté', 'green'],
-  REJECTED: ['Rejeté', 'red'],
+  REJECTED: ['Irrecevable / rejeté', 'red'],
   NOT_ADOPTED: ['Non adopté', 'red']
 };
 
@@ -258,9 +258,12 @@ function AmendmentsPanel({ onChanged }) {
     if (!grouped[a.documentTitle]) grouped[a.documentTitle] = [];
     grouped[a.documentTitle].push(a);
   });
+  // Les nouveaux (non traités) d'abord, puis par date descendante.
+  const rank = (a) => (a.status === 'SUBMITTED' ? 0 : a.status === 'ADMISSIBLE' ? 1 : 2);
   Object.values(grouped).forEach((list) => {
-    list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt) || (a.authorName || '').localeCompare(b.authorName || ''));
+    list.sort((a, b) => rank(a) - rank(b) || new Date(b.createdAt) - new Date(a.createdAt) || (a.authorName || '').localeCompare(b.authorName || ''));
   });
+  const groupedEntries = Object.entries(grouped).sort(([, a], [, b]) => rank(a[0]) - rank(b[0]));
 
   const selected = amendments.find((a) => a.id === selectedId) || null;
 
@@ -271,36 +274,37 @@ function AmendmentsPanel({ onChanged }) {
       {amendments.some((a) => ['ADOPTED', 'REJECTED', 'NOT_ADOPTED'].includes(a.status) && !a.published) && (
         <Button alignSelf="flex-start" size="sm" colorScheme="green" onClick={() => run(() => agAPI.publishAllAmendments(), 'Brouillons publiés')}>Tout publier (effet de séance)</Button>
       )}
-      {Object.entries(grouped).map(([docTitle, items]) => (
+      {groupedEntries.map(([docTitle, items]) => (
         <Box key={docTitle}>
-          <Heading size="sm" mb={3}>{docTitle}</Heading>
-          <Box display="grid" gap={3} gridTemplateColumns="repeat(auto-fill, minmax(300px, 1fr))">
+          <Heading size="sm" mb={2}>{docTitle} <Text as="span" fontSize="xs" color="gray.500" fontWeight="normal">({items.length})</Text></Heading>
+          <Box display="grid" gap={2} gridTemplateColumns="repeat(auto-fill, minmax(260px, 1fr))">
             {items.map((amendment) => {
               const [label, color] = STATUS_LABELS[amendment.status] || [amendment.status, 'gray'];
+              const isNew = amendment.status === 'SUBMITTED';
               return (
-                <Box key={amendment.id} borderWidth="2px" borderColor={selectedId === amendment.id ? 'rbe.500' : 'gray.200'} borderRadius="md" p={3} bg="white" cursor="pointer" onClick={() => { setSelectedId(amendment.id); setDeclaring(false); }}>
-                  <HStack justify="space-between" wrap="wrap" mb={1}>
-                    <Text fontWeight="bold">{amendment.articleLabel}</Text>
-                    <HStack>
-                      <Badge colorScheme={color}>{label}</Badge>
+                <Box key={amendment.id} borderWidth="2px" borderColor={selectedId === amendment.id ? 'rbe.500' : isNew ? 'blue.300' : 'gray.200'} borderRadius="md" px={3} py={2} bg={isNew ? 'blue.50' : 'white'} cursor="pointer" onClick={() => { setSelectedId(amendment.id); setDeclaring(false); }}>
+                  <HStack justify="space-between" align="start" spacing={2}>
+                    <Text fontWeight="bold" fontSize="sm" noOfLines={1}>{amendment.articleLabel}</Text>
+                    <HStack spacing={1} flexShrink={0}>
+                      {isNew && <Badge colorScheme="blue" variant="solid">Nouveau</Badge>}
+                      {!isNew && <Badge colorScheme={color}>{label}</Badge>}
                       {['ADOPTED', 'REJECTED', 'NOT_ADOPTED'].includes(amendment.status) && (
                         <Badge colorScheme={amendment.published ? 'green' : 'orange'}>{amendment.published ? 'Publié' : 'Brouillon'}</Badge>
                       )}
                     </HStack>
                   </HStack>
-                  <Text fontSize="sm" color="gray.600" mb={2}>
-                    {amendment.authorName && <strong>{amendment.authorName}</strong>} · {new Date(amendment.createdAt).toLocaleString('fr-FR')} · {AMENDMENT_REASON_LABELS[amendment.reason] || amendment.reason}
+                  <Text fontSize="xs" color="gray.600">
+                    {amendment.authorName && <strong>{amendment.authorName}</strong>} · {new Date(amendment.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
                   </Text>
-                  <Text mt={2} whiteSpace="pre-wrap" fontSize="sm" noOfLines={5}>{amendment.proposedText}</Text>
-                  {amendment.justification && <Text mt={1} fontSize="sm" fontStyle="italic" color="gray.700">{amendment.justification}</Text>}
+                  <Text mt={1} whiteSpace="pre-wrap" fontSize="xs" noOfLines={2}>{amendment.proposedText}</Text>
                   {amendment.rejectionKind && (
-                    <Text mt={1} fontSize="sm" color="red.700">
+                    <Text mt={1} fontSize="xs" color="red.700" noOfLines={1}>
                       {REJECTION_KIND_LABELS[amendment.rejectionKind]}{amendment.rejectionNote ? ` : ${amendment.rejectionNote}` : ''}
                     </Text>
                   )}
-                  {amendment.vote && <Text mt={1} fontSize="sm">Vote : {amendment.vote.pour} pour · {amendment.vote.contre} contre</Text>}
+                  {amendment.vote && <Text mt={1} fontSize="xs">Vote : {amendment.vote.pour} pour · {amendment.vote.contre} contre</Text>}
                   {['ADOPTED', 'REJECTED', 'NOT_ADOPTED'].includes(amendment.status) && (
-                    <Button mt={2} size="xs" colorScheme={amendment.published ? 'gray' : 'green'} onClick={(event) => { event.stopPropagation(); run(() => agAPI.publishAmendment(amendment.id, !amendment.published), amendment.published ? 'Décision dépubliée' : 'Décision publiée'); }}>
+                    <Button mt={1} size="xs" colorScheme={amendment.published ? 'gray' : 'green'} onClick={(event) => { event.stopPropagation(); run(() => agAPI.publishAmendment(amendment.id, !amendment.published), amendment.published ? 'Décision dépubliée' : 'Décision publiée'); }}>
                       {amendment.published ? 'Dépublier' : 'Publier'}
                     </Button>
                   )}
@@ -319,6 +323,9 @@ function AmendmentsPanel({ onChanged }) {
             <Box>
               <Text fontSize="xs" fontWeight="700" color="rbe.600" textTransform="uppercase">{selected.documentTitle}</Text>
               <Heading size="md">{selected.articleLabel}</Heading>
+              <Badge mt={1} colorScheme={selected.status === 'SUBMITTED' ? 'blue' : (STATUS_LABELS[selected.status] || [])[1] || 'gray'}>
+                {selected.status === 'SUBMITTED' ? 'Nouveau — à déclarer' : (STATUS_LABELS[selected.status] || [selected.status])[0]}
+              </Badge>
             </Box>
             <Box>
               <Text fontSize="xs" fontWeight="700" color="gray.500" textTransform="uppercase" mb={1}>Article actuel</Text>
