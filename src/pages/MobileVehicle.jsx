@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { FiAlertTriangle, FiCheckCircle, FiClipboard, FiClock, FiMapPin, FiPlay, FiStopCircle, FiCamera, FiWifiOff } from "react-icons/fi";
 import { useUser } from "../context/UserContext";
+import { fetchCSRFToken, getStoredCSRFToken } from "../lib/csrfClient";
 import { API_BASE_URL } from "../api/config";
 import {
   ANOMALY_CATEGORIES, ANOMALY_STATUSES, CHECKLIST, EVENT_TYPES, ROLL_TYPES, SEVERITIES,
@@ -265,24 +266,10 @@ export default function MobileVehicle() {
     return () => { stop = true; };
   }, [parc, token, matricule, reloadKey]);
 
-  const onAuthenticate = async (e) => {
-    e?.preventDefault?.();
-    if (!inputMatricule?.trim()) return toast({ status: "warning", title: "Matricule requis" });
-    try {
-      setAuthLoading(true);
-      // Store matricule in context — this will trigger useEffect to refetch
-      const trimmedMatricule = inputMatricule.trim();
-      setMatricule(trimmedMatricule);
-      sessionStorage.setItem('rbe_mobile_matricule', trimmedMatricule);
-      setToken(""); // ensure using matricule from context
-      toast({ status: "success", title: "Connecté", description: trimmedMatricule });
-      // useEffect will handle refetch automatically when matricule changes
-    } catch (err) {
-      toast({ status: "error", title: "Erreur", description: err.message });
-    } finally {
-      setAuthLoading(false);
-    }
-  };
+  const goLogin = () => nav('/login', { state: { from: `${window.location.pathname}${window.location.search}` } });
+
+  // Retour au cas "pas connecté" : l'envoi hors-ligne ne s'applique qu'aux comptes connectés
+  const onAuthenticate = (e) => { e?.preventDefault?.(); goLogin(); };
 
   // --- Envoi avec file d'attente hors-ligne -------------------------------
   const persistQueue = (items) => {
@@ -291,9 +278,13 @@ export default function MobileVehicle() {
     saveQueue(parc, items);
   };
 
+  // Écriture réservée aux comptes connectés (JWT + jeton CSRF)
   const apiSend = async (path, method, body) => {
+    if (!authToken) throw new Error('Connexion requise');
     const [url] = buildCandidates(`${getVehiclesPath()}/${encodeURIComponent(parc)}/${path}`);
-    const r = await fetch(url, { method, headers: headersFor(), body: JSON.stringify(body) });
+    let csrf = getStoredCSRFToken();
+    if (!csrf) csrf = await fetchCSRFToken(getOrigin());
+    const r = await fetch(url, { method, headers: { ...headersFor(), 'X-CSRF-Token': csrf }, body: JSON.stringify(body) });
     if (!r.ok) {
       const err = await r.json().catch(() => ({ error: 'err' }));
       throw new Error(err?.error || r.statusText || "Erreur");
@@ -546,41 +537,12 @@ export default function MobileVehicle() {
       ) : (!veh && !authToken && !matricule) ? (
         <Container maxW="md" py={8}>
           <Box textAlign="center" py={8}>
-            <Heading size="lg" mb={4}>🔐 Accès restreint</Heading>
+            <Heading size="lg" mb={4}>🔐 Connexion requise</Heading>
             <Text fontSize="sm" opacity={0.8} mb={8}>
-              Ce carnet est accessible uniquement via le QR code du véhicule ou après authentification.
+              Connectez-vous avec votre identifiant (p.nom) pour accéder au carnet et pointer.
             </Text>
-
-            <Box as="form" onSubmit={onAuthenticate} bg="white" p={6} borderRadius="lg" boxShadow="sm">
-              <VStack spacing={4}>
-                <FormControl>
-                  <FormLabel fontWeight="bold">Votre matricule</FormLabel>
-                  <Input 
-                    size="lg"
-                    value={inputMatricule} 
-                    onChange={e => setInputMatricule(e.target.value)} 
-                    placeholder="ex: w.belaidi"
-                    autoFocus
-                  />
-                </FormControl>
-                <Button 
-                  colorScheme="blue" 
-                  onClick={onAuthenticate} 
-                  isLoading={authLoading}
-                  w="full"
-                  size="lg"
-                >
-                  Se connecter
-                </Button>
-                <Button variant="ghost" onClick={() => nav(-1)} w="full">
-                  Retour
-                </Button>
-              </VStack>
-            </Box>
-
-            <Text mt={6} fontSize="xs" opacity={0.6}>
-              💡 Astuce : scannez le QR code sur le véhicule pour accéder sans authentification.
-            </Text>
+            <Button colorScheme="blue" size="lg" w="full" onClick={goLogin}>Se connecter</Button>
+            <Button variant="ghost" onClick={() => nav(-1)} w="full" mt={2}>Retour</Button>
           </Box>
         </Container>
       ) : (
@@ -615,7 +577,7 @@ export default function MobileVehicle() {
             </Box>
           )}
 
-          {currentUsageId && (
+          {currentUsageId && authToken && (
           <Box mb={4} bg="white" borderWidth="1px" borderColor="green.200" borderRadius="md" overflow="hidden" boxShadow="sm">
             <HStack px={4} py={3} bg="green.50" justify="space-between">
               <HStack spacing={2}><Icon as={FiCheckCircle} color="green.600" /><Text fontSize="sm" fontWeight="bold" color="green.800">Pointage en cours</Text></HStack>
@@ -628,17 +590,24 @@ export default function MobileVehicle() {
           </Box>
           )}
 
-          {!currentUsageId && (
+          {!authToken && (
+            <Box mb={4} bg="orange.50" borderLeft="4px solid" borderColor="orange.400" p={4} borderRadius="md">
+              <Text fontSize="sm" fontWeight="bold" mb={2}>Consultation seule : connectez-vous pour pointer ou signaler.</Text>
+              <Button colorScheme="blue" w="full" onClick={goLogin}>Se connecter</Button>
+            </Box>
+          )}
+
+          {!currentUsageId && authToken && (
             <Box mb={4}>
               <Button colorScheme="green" size="lg" w="full" leftIcon={<FiPlay />} onClick={() => openExpress('start')} py={7}>Prise de service</Button>
               <Button variant="link" size="xs" w="full" mt={2} onClick={() => { setFinishMode(false); setShowPassage(true); }}>Pointage détaillé (participants, invités…)</Button>
             </Box>
           )}
 
-          <SimpleGrid columns={2} spacing={3} mb={5}>
+          {authToken && <SimpleGrid columns={2} spacing={3} mb={5}>
             <Button minH="76px" colorScheme="red" variant="outline" leftIcon={<FiAlertTriangle />} onClick={() => setShowAnomaly(true)} whiteSpace="normal">Signaler une anomalie</Button>
             <Button minH="76px" colorScheme="blue" variant="outline" leftIcon={<FiClipboard />} onClick={() => setShowEvent(true)} whiteSpace="normal">Ajouter un événement</Button>
-          </SimpleGrid>
+          </SimpleGrid>}
 
           <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed" colorScheme="rbe" bg="white" borderRadius="md" boxShadow="sm" overflow="hidden">
             <TabList mb={0} display="grid" gridTemplateColumns="repeat(3, minmax(0, 1fr))" borderBottomWidth="1px">
