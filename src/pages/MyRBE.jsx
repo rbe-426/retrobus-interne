@@ -234,6 +234,10 @@ export default function MyRBE() {
       return false;
     }
 
+    if (card.id === 'clients') {
+      return isAdmin || userCardIdentities.includes('g.champenois');
+    }
+
     // Les ADMIN voient tout sauf les restrictions individuelles ci-dessus.
     if (isAdmin) {
       return true;

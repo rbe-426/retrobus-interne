@@ -17,6 +17,7 @@ export default function RoleProtectedRoute({
   children,
   allowedRoles = null,
   deniedRoles = null,
+  allowedUserIds = null,
   fallbackRoute = '/dashboard/home',
   showError = true
 }) {
@@ -42,6 +43,13 @@ export default function RoleProtectedRoute({
     ].includes(identity));
 
   if (hasPresidentAccess) {
+    return children;
+  }
+
+  const identities = [user?.email, user?.matricule, user?.username, user?.id]
+    .filter(Boolean)
+    .map((value) => String(value).trim().toLowerCase());
+  if (allowedUserIds?.some((id) => identities.includes(String(id).toLowerCase()))) {
     return children;
   }
 

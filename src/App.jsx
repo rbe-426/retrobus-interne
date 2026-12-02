@@ -13,6 +13,8 @@ import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import { isAmendmentsOpen, AMENDMENTS_PRE_OPEN_ROLES } from "./config/myrbeCards";
 
 // Amendements : ouverts à tous dès le 1er décembre 2026, sinon ADMIN/PRÉSIDENT (ou localhost).
+// Portefeuille clients : ADMIN et Gaëlle uniquement.
+const CLIENTS_PORTFOLIO_USERS = ['g.champenois'];
 // Les comptes externes (clients, invités, prestataires URBEX) n'y ont jamais accès.
 const AMENDMENTS_DENIED_ROLES = ['CLIENT', 'GUEST', 'PRESTATAIRE'];
 function AmendmentsGate({ children, public: isPublicRoute = false }) {
@@ -250,7 +252,7 @@ export default function App() {
         
         {/* 💰 Route gestion financière */}
         <Route path="/admin/finance" element={<RoleProtectedRoute deniedRoles={['CLIENT', 'GUEST']}><AdminFinance /></RoleProtectedRoute>} />
-        <Route path="/accueil/myrbe/clients" element={<RoleProtectedRoute allowedRoles={['ADMIN', 'PRESIDENT', 'TRESORIER']}><ClientsPortfolio /></RoleProtectedRoute>} />
+        <Route path="/accueil/myrbe/clients" element={<RoleProtectedRoute allowedRoles={['ADMIN']} allowedUserIds={CLIENTS_PORTFOLIO_USERS}><ClientsPortfolio /></RoleProtectedRoute>} />
         <Route path="/accueil/myrbe/gestion-financiere" element={<RoleProtectedRoute allowedRoles={['ADMIN', 'PRESIDENT', 'TRESORIER']}><FinanceNew /></RoleProtectedRoute>} />
         <Route path="/myrbe/gestion-financiere" element={<Navigate to="/accueil/myrbe/gestion-financiere" replace />} />
         <Route path="/admin/finance-v2" element={<Navigate to="/accueil/myrbe/gestion-financiere" replace />} />
