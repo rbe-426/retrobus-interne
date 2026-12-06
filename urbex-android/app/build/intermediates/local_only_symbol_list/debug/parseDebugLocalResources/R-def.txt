@@ -1,0 +1,10 @@
+R_DEF: Internal format may change without notice
+local
+color urbex_bg
+color urbex_blue
+drawable ic_launcher
+font montserrat
+font montserrat_bold
+font montserrat_regular
+string app_name
+style Theme.Urbex

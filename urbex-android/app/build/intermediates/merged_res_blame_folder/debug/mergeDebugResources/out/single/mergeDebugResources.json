@@ -1,0 +1,18 @@
+[
+    {
+        "merged": "fr.retrobus.urbex.app-debug-4:/font_montserrat.xml.flat",
+        "source": "fr.retrobus.urbex.app-main-6:/font/montserrat.xml"
+    },
+    {
+        "merged": "fr.retrobus.urbex.app-debug-4:/font_montserrat_bold.ttf.flat",
+        "source": "fr.retrobus.urbex.app-main-6:/font/montserrat_bold.ttf"
+    },
+    {
+        "merged": "fr.retrobus.urbex.app-debug-4:/drawable_ic_launcher.xml.flat",
+        "source": "fr.retrobus.urbex.app-main-6:/drawable/ic_launcher.xml"
+    },
+    {
+        "merged": "fr.retrobus.urbex.app-debug-4:/font_montserrat_regular.ttf.flat",
+        "source": "fr.retrobus.urbex.app-main-6:/font/montserrat_regular.ttf"
+    }
+]

@@ -33,9 +33,20 @@ export default function SidebarLayout({
 }) {
   const { isOpen, isMobile, toggle, close } = useSidebar();
   
-  const sidebarBg = useColorModeValue('gray.50', 'gray.900');
-  const sidebarBorderColor = useColorModeValue('gray.200', 'gray.700');
-  const contentBg = useColorModeValue('white', 'gray.800');
+  // Apparence « 920 Le Bot ! » : barre latérale sombre, contenu sur fond gris clair.
+  // Les barres latérales des pages sont écrites pour fond clair : on les inverse (teintes conservées)
+  // plutôt que de rhabiller chaque bouton ; les images sont remises à l'endroit.
+  const sidebarBg = '#E8E6DC';
+  const contentBg = useColorModeValue('gray.50', 'gray.800');
+  const darkSidebar = (content) => (
+    <Box
+      minH="100%"
+      bg={sidebarBg}
+      sx={{ filter: 'invert(1) hue-rotate(180deg)', '& img, & video': { filter: 'invert(1) hue-rotate(180deg)' } }}
+    >
+      {content}
+    </Box>
+  );
   
   // Sur mobile : Drawer overlay
   if (isMobile) {
@@ -52,27 +63,11 @@ export default function SidebarLayout({
             left={4}
             size="lg"
             variant="solid"
-            bg="#bb1f11"
-            color="white"
+            colorScheme="rbe"
             borderRadius="md"
-            border="2px solid"
-            borderColor="#bb1f11"
             boxShadow="lg"
             zIndex={1201}
             aria-label="Ouvrir le menu"
-            _hover={{ 
-              bg: "#a11b0f", 
-              borderColor: "#a11b0f",
-              color: "white",
-              boxShadow: "xl" 
-            }}
-            _active={{ 
-              bg: "#8a170d",
-              borderColor: "#8a170d",
-              color: "white"
-            }}
-            _focus={{ boxShadow: "lg", borderColor: "#bb1f11" }}
-            _focusVisible={{ boxShadow: "lg", borderColor: "#bb1f11" }}
           />
         )}
         
@@ -93,14 +88,14 @@ export default function SidebarLayout({
           isOpen={isOpen}
           placement="left"
           onClose={close}
-          size="full"
+          size="xs"
         >
           <DrawerOverlay />
-          <DrawerContent>
-            <DrawerCloseButton />
+          <DrawerContent bg="gray.900">
             <Box h="100%" overflowY="auto">
-              {sidebar}
+              {darkSidebar(sidebar)}
             </Box>
+            <DrawerCloseButton color="white" zIndex={2} />
           </DrawerContent>
         </Drawer>
       </Box>
@@ -120,26 +115,12 @@ export default function SidebarLayout({
           left={isOpen ? sidebarWidth : "0px"}
           transform="translateX(-50%)"
           size="sm"
-          bg="white"
-          color="blue.500"
+          colorScheme="rbe"
           borderRadius="full"
-          border="2px solid"
-          borderColor="blue.500"
           boxShadow="md"
           zIndex={1000}
           aria-label={isOpen ? "Fermer le menu" : "Ouvrir le menu"}
           transition="left 0.3s ease, transform 0.3s ease"
-          _hover={{ 
-            bg: "blue.50", 
-            borderColor: "blue.600",
-            color: "blue.600",
-            boxShadow: "lg" 
-          }}
-          _active={{ 
-            bg: "blue.100",
-            borderColor: "blue.700",
-            color: "blue.700"
-          }}
         />
       )}
       
@@ -147,15 +128,12 @@ export default function SidebarLayout({
       <Box
         w={isOpen ? sidebarWidth : "0px"}
         h="100%"
-        bg={sidebarBg}
-        borderRight="1px"
-        borderColor={sidebarBorderColor}
-        overflowY="auto"
+        bg="gray.900"
         overflowX="hidden"
         transition="width 0.3s ease"
         position="relative"
       >
-        {isOpen && sidebar}
+        {isOpen && darkSidebar(sidebar)}
       </Box>
       
       {/* Contenu principal */}

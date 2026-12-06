@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="urbex_bg">#F4F6FA</color>
+    <color name="urbex_blue">#1E4FD8</color>
+    <string name="app_name">URBEX</string>
+    <style name="Theme.Urbex" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/urbex_bg</item>
+        <item name="android:statusBarColor">@color/urbex_blue</item>
+        <item name="android:navigationBarColor">@color/urbex_bg</item>
+    </style>
+</resources>
