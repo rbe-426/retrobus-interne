@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Box, Button, Image } from '@chakra-ui/react';
 import { AmendmentIcon } from './icons';
 
-// Image maison : déposer le fichier dans Interne/public/amendement-a-deposer.png (PNG transparent).
-export const AMENDMENT_IMAGE_SRC = '/amendement-a-deposer.png';
+// Image maison : déposer le fichier dans Interne/public/images/ui/amendement-a-deposer.png (PNG transparent).
+export const AMENDMENT_IMAGE_SRC = '/images/ui/amendement-a-deposer.png';
 
 export default function AmendmentButton({ onClick, ...props }) {
   const [missing, setMissing] = useState(false);

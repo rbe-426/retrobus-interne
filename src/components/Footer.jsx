@@ -15,8 +15,8 @@ import {
 } from '@chakra-ui/react';
 import { Link as RouterLink } from 'react-router-dom';
 import { FiMail, FiPhone, FiMapPin, FiExternalLink } from 'react-icons/fi';
-import logo from '../assets/rbe_footer.png'
-import logoLeft from '../assets/footer_left.png';
+import logo from '../assets/brand/rbe_footer.png'
+import logoLeft from '../assets/brand/footer_left.png';
 import packageJson from '../../package.json';
 
 export default function Footer({ flush = false }) {

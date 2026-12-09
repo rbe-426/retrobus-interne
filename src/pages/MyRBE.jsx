@@ -35,7 +35,7 @@ import { MYRBE_CARDS, isAmendmentsOpen, AMENDMENTS_PRE_OPEN_ROLES } from '../con
     description: "",
     to: "/lemusee",
     icon: null,
-    titleImageSrc: "/myrbe_lemusee.png",
+    titleImageSrc: "/images/myrbe/myrbe_lemusee.png",
     titleImageAlt: "Le Musée",
     titleImageHeight: "62px",
     titleImageScale: 1.7,

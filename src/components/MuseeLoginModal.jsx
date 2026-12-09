@@ -121,7 +121,7 @@ export default function MuseeLoginModal({ isOpen, onClose, onSuccess }) {
           <VStack spacing={3}>
             <Center>
               <Image 
-                src="/myrbe_lemusee.png" 
+                src="/images/myrbe/myrbe_lemusee.png" 
                 alt="RBE | Le Musée" 
                 height="80px"
                 objectFit="contain"

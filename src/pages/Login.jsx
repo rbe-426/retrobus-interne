@@ -5,7 +5,7 @@ import { FiEye, FiEyeOff, FiArrowLeft } from 'react-icons/fi';
 import { useUser } from '../context/UserContext';
 import { login, memberLogin } from '../api/auth';
 import { storeRefreshToken } from '../api/authService';
-import logoUrbex from '../assets/URBEX.svg';
+import logoUrbex from '../assets/brand/URBEX.svg';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -55,7 +55,7 @@ export default function Login() {
   return (
     <Flex
       minH="100vh"
-      bgImage="url('/interne_screen_login.png')"
+      bgImage="url('/images/login/interne_screen_login.png')"
       bgSize="cover"
       bgPosition="0px"
       bgRepeat="no-repeat"
@@ -82,7 +82,7 @@ export default function Login() {
       >
         <Box position="absolute" top={6} left="50%" transform="translateX(-50%)" w="90%">
           <Image 
-            src="/urbex_connexion_title.png" 
+            src="/images/login/urbex_connexion_title.png" 
             alt="Connexion" 
             maxH="80px"
             w="full"

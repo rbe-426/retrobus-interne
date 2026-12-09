@@ -308,7 +308,7 @@ export default function LeMusee() {
   const [isLayoutMode, setIsLayoutMode] = useState(false);
   const financeModal = useDisclosure();
   const [draggingItem, setDraggingItem] = useState(null);
-  const [museumLogoSource, setMuseumLogoSource] = useState('/saturne_urbex.svg');
+  const [museumLogoSource, setMuseumLogoSource] = useState('/images/myrbe/saturne_urbex.svg');
   const museumCanvasRef = useRef(null);
   const museumLogoInputRef = useRef(null);
   const suppressModuleClickRef = useRef(false);
@@ -1123,7 +1123,7 @@ export default function LeMusee() {
       >
         <Box w="full" px={{ base: 4, md: 8, xl: 12 }} py={2}>
           <Flex justifyContent="space-between" alignItems="center">
-            <Image src="/myrbe_lemusee.png" alt="RBE | Le Musée" height="80px" objectFit="contain" />
+            <Image src="/images/myrbe/myrbe_lemusee.png" alt="RBE | Le Musée" height="80px" objectFit="contain" />
             {isAuthenticated && (
               <HStack spacing={3}>
                 <Text color="whiteAlpha.700" fontSize="sm">{currentUser?.username}</Text>
@@ -1216,7 +1216,7 @@ export default function LeMusee() {
                   <Box position="absolute" top="50%" left="50%" transform="translate(-50%, -50%)" w="470px" h="470px" borderRadius="full" border="1px dashed" borderColor="whiteAlpha.300" opacity="0.7" pointerEvents="none" />
                   <Center position="absolute" top={`${museumLayout.logo.top}%`} left={`${museumLayout.logo.left}%`} transform="translate(-50%, -50%)" zIndex={museumLayout.logo.locked ? 1 : 3} cursor={isLayoutMode && !museumLayout.logo.locked ? 'grab' : 'default'} onPointerDown={(event) => handleLayoutPointerDown('logo', event)} onPointerMove={handleLayoutPointerMove} onPointerUp={handleLayoutPointerUp} onPointerCancel={handleLayoutPointerUp} onDoubleClick={() => !museumLayout.logo.locked && museumLogoInputRef.current?.click()} title={museumLayout.logo.locked ? 'Logo verrouillé derrière les pastilles' : 'Double-cliquez pour remplacer le logo SVG'}>
                     <Box w={`${museumLayout.logo.size ?? 310}px`} h={`${museumLayout.logo.size ?? 310}px`} userSelect="none">
-                      <Image src="/saturne_urbex.svg" alt="Saturne RétroBus" w="full" h="full" objectFit="contain" />
+                      <Image src="/images/myrbe/saturne_urbex.svg" alt="Saturne RétroBus" w="full" h="full" objectFit="contain" />
                     </Box>
                   </Center>
                   {museumModules.map((module) => (

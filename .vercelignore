@@ -1,4 +1,5 @@
 # Ignore ONLY the backend API at the project root
+/_archive
 /api
 /api/**
 

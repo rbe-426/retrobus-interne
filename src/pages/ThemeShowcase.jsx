@@ -30,8 +30,8 @@ import {
   AlertIcon,
 } from '@chakra-ui/react';
 import { FiAward, FiBarChart2, FiTrendingUp, FiUsers, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
-import logo from '../assets/retro_intranet_essonne.svg';
-import headerBusImg from '../assets/header-bus.jpg';
+import logo from '../assets/brand/retro_intranet_essonne.svg';
+import headerBusImg from '../assets/brand/header-bus.jpg';
 
 export default function ThemeShowcase() {
   const bgColor = useColorModeValue('gray.900', 'gray.950');

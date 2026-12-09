@@ -27,9 +27,9 @@ import { loadDrafts, saveDrafts } from "../lib/draftStore.js";
 import { imageFileToDataUrl } from "../lib/imageTools.js";
 import ImageCropper from "../components/ImageCropper.jsx";
 import TemplateEditor from "../components/TemplateEditor.jsx";
-import retromailLogo from '../assets/retromail_logo.png';
-import retromailLoginLogo from '../assets/retromail_login.png';
-import retromailMiniLogo from '../assets/retromail_blanc_mini.png';
+import retromailLogo from '../assets/retromail/retromail_logo.png';
+import retromailLoginLogo from '../assets/retromail/retromail_login.png';
+import retromailMiniLogo from '../assets/retromail/retromail_blanc_mini.png';
 
 // Production must use Vercel's same-origin /api rewrite so CSRF and credentials
 // are not sent directly across origins to the Railway API.
