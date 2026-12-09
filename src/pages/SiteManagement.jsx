@@ -2599,6 +2599,97 @@ const TrafficContextManagement = () => {
 };
 
 /**
+ * ============= Mode maintenance du site externe =============
+ */
+const SiteMaintenanceManagement = () => {
+  const toast = useToast();
+  const [enabled, setEnabled] = useState(false);
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.get('/public/site-maintenance')
+      .then((data) => {
+        if (cancelled) return;
+        setEnabled(Boolean(data?.enabled));
+        setMessage(data?.message || '');
+      })
+      .catch(() => {
+        if (!cancelled) toast({ title: 'Impossible de charger le mode maintenance', status: 'error' });
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleSave = async (nextEnabled) => {
+    setSaving(true);
+    try {
+      const data = await apiClient.put('/api/site-maintenance', {
+        enabled: nextEnabled,
+        message,
+      });
+      setEnabled(Boolean(data?.enabled));
+      setMessage(data?.message || '');
+      toast({
+        title: data?.enabled ? 'Mode maintenance activé' : 'Mode maintenance désactivé',
+        status: 'success',
+      });
+    } catch (e) {
+      toast({ title: 'Erreur', description: e.message, status: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <Center py={10}><Spinner /></Center>;
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <Heading size="md">🚧 Mode maintenance du site externe</Heading>
+      </CardHeader>
+      <CardBody>
+        <VStack align="stretch" spacing={5}>
+          <Alert status={enabled ? 'warning' : 'info'} borderRadius="md">
+            <AlertIcon />
+            {enabled
+              ? 'Le site externe affiche actuellement la page de maintenance.'
+              : 'Le site externe est accessible normalement.'}
+          </Alert>
+          <FormControl display="flex" alignItems="center">
+            <FormLabel mb="0">Activer la maintenance</FormLabel>
+            <Switch
+              colorScheme="red"
+              isChecked={enabled}
+              isDisabled={saving}
+              onChange={(e) => handleSave(e.target.checked)}
+            />
+          </FormControl>
+          <FormControl>
+            <FormLabel>Message affiché aux visiteurs (facultatif)</FormLabel>
+            <Textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Le site est en cours de mise à jour, merci de revenir bientôt."
+              rows={3}
+            />
+          </FormControl>
+          <HStack justify="flex-end">
+            <Button colorScheme="blue" isLoading={saving} onClick={() => handleSave(enabled)}>
+              Enregistrer le message
+            </Button>
+          </HStack>
+        </VStack>
+      </CardBody>
+    </Card>
+  );
+};
+
+/**
  * ============= Page Principale SiteManagement =============
  */
 const SiteManagement = () => {
@@ -2678,6 +2769,12 @@ const SiteManagement = () => {
       label: '📄 Documents',
       icon: FiActivity,
       render: () => <DocumentsManagement />,
+    },
+    {
+      id: 'maintenance',
+      label: '🚧 Maintenance du site',
+      icon: FiAlertCircle,
+      render: () => <SiteMaintenanceManagement />,
     },
     ...(isStrictAdmin
       ? [
