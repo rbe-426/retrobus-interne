@@ -1,13 +1,6 @@
+import MyRBELayout from '../components/Layout/MyRBELayout';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Box, Card, CardBody, CardHeader, Heading, Text, Button,
-  Input, Select, VStack, HStack, Badge, useToast, Modal, ModalOverlay,
-  ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton,
-  useDisclosure, FormControl, FormLabel, Textarea, Flex,
-  Icon, SimpleGrid, Alert, AlertIcon, Stat, StatLabel, StatNumber,
-  IconButton, Menu, MenuButton, MenuList, MenuItem, MenuDivider, useColorModeValue,
-  Spinner, Divider, Avatar, Tag, TagLabel
-} from '@chakra-ui/react';
+import { Box, Card, CardBody, CardHeader, Heading, Text, Button, Input, Select, VStack, HStack, Badge, useToast, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, useDisclosure, FormControl, FormLabel, Textarea, Flex, Icon, SimpleGrid, Alert, AlertIcon, Stat, StatLabel, StatNumber, IconButton, Menu, MenuButton, MenuList, MenuItem, MenuDivider, useColorModeValue, Spinner, Divider, Avatar, Tag, TagLabel } from '@chakra-ui/react';
 import { FiEdit3, FiTrash2, FiMoreHorizontal, FiCheck, FiX, FiRefreshCw, FiMessageSquare, FiPlus, FiBook, FiLifeBuoy, FiEye } from 'react-icons/fi';
 import { useUser } from '../context/UserContext';
 import { addHomeAnnouncement } from '../utils/homeAnnouncementUtils';
@@ -870,16 +863,7 @@ export default function SupportSite() {
   const activeReports = useMemo(() => reports.filter((r) => r.status !== 'archived'), [reports]);
   const archivedReports = useMemo(() => reports.filter((r) => r.status === 'archived'), [reports]);
 
-  if (loading) {
-    return (
-      <Box p={6}>
-        <VStack spacing={8}>
-          <Spinner size="xl" color="green.500" />
-          <Text>Chargement du support…</Text>
-        </VStack>
-      </Box>
-    );
-  }
+  
 
   // Sections de navigation
   const sections = [
@@ -1196,105 +1180,13 @@ export default function SupportSite() {
   };
 
   return (
-    <HStack align="stretch" spacing={0} h="100vh" w="100%">
-      {/* Sidebar */}
-      <VStack
-        align="stretch"
-        spacing={0}
-        w="280px"
-        bg="gray.50"
-        borderRight="1px"
-        borderColor="gray.200"
-        overflowY="auto"
+    <>
+      <MyRBELayout title="RétroSupport" subtitle="Centre d'aide" icon={FiLifeBuoy}
+        groups={[{ label: 'Assistance', items: sections }]}
+        active={activeSection} onSelect={setActiveSection}
       >
-        {/* Header du sidebar */}
-        <Box p={6} borderBottom="1px" borderColor="gray.200">
-          <HStack spacing={3} mb={3}>
-            <Icon as={FiLifeBuoy} color="red.500" boxSize={6} />
-            <Box>
-              <Heading size="md" color="gray.800">Support & Docs</Heading>
-              <Text fontSize="sm" color="gray.500">Centre d'aide</Text>
-            </Box>
-          </HStack>
-          <Text fontSize="xs" color="gray.500">Gestion RBE</Text>
-        </Box>
-
-        {/* Navigation principale */}
-        <VStack align="stretch" spacing={0} px={3} py={4} flex={1}>
-          {sections.map((section) => {
-            const isActive = section.id === activeSection;
-            const SectionIcon = section.icon;
-            return (
-              <Button
-                key={section.id}
-                leftIcon={<Icon as={SectionIcon} />}
-                variant="ghost"
-                justifyContent="flex-start"
-                w="full"
-                bg={isActive ? "red.50" : "transparent"}
-                borderLeft="3px"
-                borderColor={isActive ? "red.500" : "transparent"}
-                borderRadius={0}
-                px={4}
-                py={6}
-                fontSize="sm"
-                fontWeight={isActive ? "600" : "500"}
-                color={isActive ? "red.500" : "inherit"}
-                _hover={{ bg: "gray.100", borderLeftColor: "red.500" }}
-                onClick={() => setActiveSection(section.id)}
-              >
-                <Flex direction="column" align="flex-start" w="full">
-                  <Text>{section.label}</Text>
-                  {section.description && (
-                    <Text fontSize="xs" color="gray.500">{section.description}</Text>
-                  )}
-                </Flex>
-              </Button>
-            );
-          })}
-        </VStack>
-
-        {/* Footer du sidebar */}
-        <Box
-          p={4}
-          borderTop="1px"
-          borderColor="gray.200"
-          fontSize="xs"
-          color="gray.500"
-          textAlign="center"
-          w="full"
-        >
-          MyRBE Support
-        </Box>
-      </VStack>
-
-      {/* Contenu principal */}
-      <VStack align="stretch" spacing={0} flex={1} overflowY="auto">
-        {/* Header */}
-        <Box p={6} borderBottom="1px" borderColor="gray.200" bg="white">
-          <HStack justify="space-between">
-            <Box>
-              <Heading size="lg">
-                {activeSection === 'tickets' && '🎫 Tickets Support'}
-                {activeSection === 'archives' && '🗂️ Archives des tickets'}
-                {activeSection === 'knowledge' && '📚 Base de connaissances'}
-              </Heading>
-              <Text fontSize="sm" color="gray.500">
-                {activeSection === 'tickets' && 'Signalez et suivez les incidents, bugs et demandes'}
-                {activeSection === 'archives' && 'Historique des tickets archivés'}
-                {activeSection === 'knowledge' && 'Documentation des processus, guides et procédures'}
-              </Text>
-            </Box>
-          </HStack>
-        </Box>
-
-        {/* Contenu */}
-        <Box flex={1} overflowY="auto" p={6} w="full">
-          {renderMainContent()}
-        </Box>
-      </VStack>
-
-      {/* Modal création */}
+        {loading ? <VStack py={8}><Spinner size="xl" color="rbe.500" /><Text>Chargement du support…</Text></VStack> : renderMainContent()}
+      </MyRBELayout>
       <Modal isOpen={isReportOpen} onClose={onReportClose} size="lg">
         <ModalOverlay />
         <ModalContent>
@@ -1347,9 +1239,7 @@ export default function SupportSite() {
           </ModalFooter>
         </ModalContent>
       </Modal>
-
-      {/* Modal détail ticket */}
-      <Modal isOpen={isDetailOpen} onClose={onDetailClose} size="2xl">
+<Modal isOpen={isDetailOpen} onClose={onDetailClose} size="2xl">
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>🔎 Détail du ticket</ModalHeader>
@@ -1432,9 +1322,7 @@ export default function SupportSite() {
           </ModalFooter>
         </ModalContent>
       </Modal>
-
-      {/* Modal commentaire */}
-      <Modal isOpen={isCommentOpen} onClose={onCommentClose}>
+<Modal isOpen={isCommentOpen} onClose={onCommentClose}>
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>Ajouter un commentaire</ModalHeader>
@@ -1464,9 +1352,7 @@ export default function SupportSite() {
           </ModalFooter>
         </ModalContent>
       </Modal>
-
-      {/* Modal édition */}
-      <Modal isOpen={isEditOpen} onClose={onEditClose}>
+<Modal isOpen={isEditOpen} onClose={onEditClose}>
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>Modifier le ticket</ModalHeader>
@@ -1514,9 +1400,7 @@ export default function SupportSite() {
           </ModalFooter>
         </ModalContent>
       </Modal>
-
-      {/* Modal Knowledge Base */}
-      <Modal isOpen={isKnowledgeOpen} onClose={() => { onKnowledgeClose(); resetKnowledgeForm(); }} size="xl">
+<Modal isOpen={isKnowledgeOpen} onClose={() => { onKnowledgeClose(); resetKnowledgeForm(); }} size="xl">
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>
@@ -1699,9 +1583,7 @@ export default function SupportSite() {
           </ModalFooter>
         </ModalContent>
       </Modal>
-
-      {/* Modal consultation Knowledge Base */}
-      <Modal isOpen={isKnowledgeViewOpen} onClose={onKnowledgeViewClose} size="xl">
+<Modal isOpen={isKnowledgeViewOpen} onClose={onKnowledgeViewClose} size="xl">
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>Consultation document</ModalHeader>
@@ -1751,6 +1633,6 @@ export default function SupportSite() {
           </ModalFooter>
         </ModalContent>
       </Modal>
-    </HStack>
+    </>
   );
 }

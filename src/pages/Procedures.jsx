@@ -1,12 +1,9 @@
+import MyRBELayout from '../components/Layout/MyRBELayout';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Badge, Box, Button, Card, CardBody, CardHeader, Divider, Heading, HStack, Icon, IconButton,
-  Input, Modal, ModalBody, ModalCloseButton, ModalContent, ModalFooter, ModalHeader,
-  ModalOverlay, SimpleGrid, Text, Textarea, VStack, useDisclosure, useToast,
-} from '@chakra-ui/react';
+import { Badge, Box, Button, Card, CardBody, CardHeader, Divider, Heading, HStack, Icon, IconButton, Input, Modal, ModalBody, ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalOverlay, SimpleGrid, Text, Textarea, VStack, useDisclosure, useToast } from '@chakra-ui/react';
 import { FiArrowLeft, FiBook, FiCheckCircle, FiEdit2, FiFileText, FiFolder, FiShield, FiTool, FiTrash2, FiUpload, FiUsers } from 'react-icons/fi';
 import { useNavigate, useParams } from 'react-router-dom';
-import PageLayout from '../components/Layout/PageLayout';
+
 import { apiClient } from '../api/config';
 import { fetchCSRFToken, getStoredCSRFToken } from '../lib/csrfClient';
 
@@ -155,13 +152,13 @@ export default function Procedures() {
   };
 
   return (
-    <PageLayout
-      title={selectedCategory?.title || 'Procédures'}
-      subtitle={selectedCategory ? 'Bibliothèque documentaire opérationnelle' : 'Référentiel opérationnel RétroBus Essonne'}
-      breadcrumbs={[{ label: 'MyRBE', href: '/accueil/myrbe' }, { label: 'Procédures', href: '/accueil/myrbe/procedures' }]}
-      bgGradient="linear(to-r, rbe.600, rbe.800)"
-      headerVariant="card"
-      titleSize="lg"
+    <MyRBELayout
+      title="Procédures" subtitle="Référentiel opérationnel RétroBus Essonne" icon={FiBook}
+      groups={[{ label: 'Référentiels', items: [
+        { id: 'all', label: 'Tous les référentiels', icon: FiFolder, to: '/accueil/myrbe/procedures' },
+        ...procedures.map(procedure => ({ id: procedure.id, label: procedure.title, description: procedure.description, icon: procedure.icon, to: `/accueil/myrbe/procedures/${procedure.id}` })),
+      ] }]}
+      active={categoryId || 'all'}
     >
       <VStack spacing={6} align="stretch">
         {selectedCategory ? (
@@ -256,6 +253,6 @@ export default function Procedures() {
         )}
         <HStack color="gray.600" fontSize="sm" pt={1}><Icon as={FiCheckCircle} color="green.500" /><Text>Les versions publiées constituent le référentiel consultable par les équipes.</Text></HStack>
       </VStack>
-    </PageLayout>
+    </MyRBELayout>
   );
 }

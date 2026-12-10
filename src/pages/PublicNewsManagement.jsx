@@ -1,12 +1,8 @@
+import MyRBELayout from '../components/Layout/MyRBELayout';
 import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import {
-  Badge, Box, Button, Card, CardBody, Container, Divider, FormControl,
-  FormHelperText, FormLabel, Heading, HStack, IconButton, Image, Input, Modal, ModalBody,
-  ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalOverlay,
-  SimpleGrid, Switch, Text, Textarea, useDisclosure, useToast, VStack,
-} from '@chakra-ui/react';
+import { Badge, Box, Button, Card, CardBody, Divider, FormControl, FormHelperText, FormLabel, Heading, HStack, IconButton, Image, Input, Modal, ModalBody, ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalOverlay, SimpleGrid, Switch, Text, Textarea, useDisclosure, useToast, VStack } from '@chakra-ui/react';
 import { FiEdit, FiEye, FiPlus, FiTrash2 } from 'react-icons/fi';
 import { apiClient } from '../api/config';
 import MarkdownEditor from '../components/MarkdownEditor';
@@ -127,14 +123,13 @@ export default function PublicNewsManagement() {
   const coverImage = formData.imageUrl || formData.media.find((item) => item.type === 'image' && item.url)?.url;
 
   return (
-    <Container maxW="container.xl" py={8}>
-      <HStack justify="space-between" align="start" mb={8} flexWrap="wrap" gap={4}>
-        <Box>
-          <Heading size="lg" color="rbe.600">Actualités publiques</Heading>
-          <Text color="gray.600" mt={1}>Articles destinés au site association-rbe.fr, distincts de RétroActus interne.</Text>
-        </Box>
-        <Button leftIcon={<FiPlus />} bg="rbe.600" color="white" _hover={{ bg: 'rbe.500' }} onClick={openCreate}>Nouvel article</Button>
-      </HStack>
+    <MyRBELayout title="Actualités publiques" subtitle="Site association-rbe.fr" icon={FiEdit}
+      groups={[{ label: 'Publication', items: [{ id: 'articles', label: 'Articles', description: 'Brouillons et publications', icon: FiEdit }] }]}
+      active="articles"
+      headerSubtitle="Articles destinés au site public, distincts de RétroActus interne."
+      headerActions={<Button leftIcon={<FiPlus />} colorScheme="rbe" onClick={openCreate}>Nouvel article</Button>}
+    >
+      
 
       {loading ? <Text color="gray.600">Chargement des articles...</Text> : articles.length === 0 ? (
         <Card variant="outline"><CardBody py={12}><VStack><Text color="gray.600">Aucun article public n'est encore préparé.</Text><Button leftIcon={<FiPlus />} variant="outline" colorScheme="red" onClick={openCreate}>Créer le premier article</Button></VStack></CardBody></Card>
@@ -170,6 +165,6 @@ export default function PublicNewsManagement() {
           <ModalFooter><Button variant="ghost" mr={3} onClick={onClose}>Annuler</Button><Button bg="rbe.600" color="white" _hover={{ bg: 'rbe.500' }} onClick={saveArticle}>{editingId ? 'Mettre à jour' : 'Enregistrer'}</Button></ModalFooter>
         </ModalContent>
       </Modal>
-    </Container>
+    </MyRBELayout>
   );
 }

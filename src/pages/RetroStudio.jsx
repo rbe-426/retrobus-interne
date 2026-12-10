@@ -1,35 +1,10 @@
+import MyRBELayout from '../components/Layout/MyRBELayout';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Accordion,
-  AccordionButton,
-  AccordionIcon,
-  AccordionItem,
-  AccordionPanel,
-  Badge,
-  Box,
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  Button,
-  Card,
-  CardBody,
-  FormControl,
-  FormLabel,
-  HStack,
-  Icon,
-  Input,
-  SimpleGrid,
-  Spinner,
-  Text,
-  Textarea,
-  useColorModeValue,
-  useToast,
-  VStack
-} from '@chakra-ui/react';
+import { Accordion, AccordionButton, AccordionIcon, AccordionItem, AccordionPanel, Badge, Box, Breadcrumb, BreadcrumbItem, BreadcrumbLink, Button, Card, CardBody, FormControl, FormLabel, HStack, Icon, Input, SimpleGrid, Spinner, Text, Textarea, useColorModeValue, useToast, VStack } from '@chakra-ui/react';
 import { Link as RouterLink } from 'react-router-dom';
 import { FiArchive, FiBook, FiCalendar, FiCheckCircle, FiChevronRight, FiClipboard, FiClock, FiFileText, FiFolder, FiRefreshCw, FiSend, FiUpload, FiVideo, FiXCircle } from 'react-icons/fi';
-import SidebarLayout from '../components/SidebarLayout';
-import { useSidebar } from '../context/SidebarContext';
+
+
 import { useUser } from '../context/UserContext';
 import { retroStudioApi } from '../api/retrostudio';
 
@@ -75,7 +50,7 @@ const getRequestSignature = (request) => JSON.stringify({
 
 export default function RetroStudio() {
   const toast = useToast();
-  const { closeOnMobile } = useSidebar();
+  
   const { user, matricule } = useUser();
   const [request, setRequest] = useState(initialRequest);
   const [editingRequestId, setEditingRequestId] = useState(null);
@@ -91,8 +66,6 @@ export default function RetroStudio() {
   const [processingRequestId, setProcessingRequestId] = useState(null);
   const cardBg = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
-  const headingColor = useColorModeValue('gray.800', 'whiteAlpha.900');
-  const mutedColor = useColorModeValue('gray.500', 'gray.400');
   const lastSavedDraftSignature = useRef('');
 
   const isPresident = (
@@ -320,58 +293,7 @@ export default function RetroStudio() {
     { id: 'procedure', label: 'Procédure associée', description: 'Circuit de production', icon: FiBook }
   ];
 
-  const sidebarContent = (
-    <VStack align="stretch" spacing={0} w="full" h="full">
-      <Box p={6} borderBottom="1px" borderColor={borderColor}>
-        <HStack spacing={3} mb={3}>
-          <Icon as={FiVideo} color="red.500" boxSize={6} />
-          <Box>
-            <Text fontSize="md" fontWeight="700" color={headingColor}>RetroStudio</Text>
-            <Text fontSize="sm" color={mutedColor}>Coordination audiovisuelle</Text>
-          </Box>
-        </HStack>
-        <Text fontSize="xs" color={mutedColor}>MyRBE Workspace</Text>
-      </Box>
-
-      <VStack align="stretch" spacing={1} px={3} py={4} flex={1}>
-        {sections.map((section) => {
-          const isActive = activeSection === section.id;
-          return (
-            <Button
-              key={section.id}
-              leftIcon={<Icon as={section.icon} />}
-              variant="ghost"
-              justifyContent="flex-start"
-              w="full"
-              bg={isActive ? 'red.50' : 'transparent'}
-              borderLeft="3px"
-              borderColor={isActive ? 'red.500' : 'transparent'}
-              borderRadius={0}
-              px={4}
-              py={6}
-              fontSize="sm"
-              fontWeight={isActive ? '600' : '500'}
-              color={isActive ? 'red.600' : 'inherit'}
-              _hover={{ bg: 'gray.100', borderLeftColor: 'red.500' }}
-              onClick={() => {
-                setActiveSection(section.id);
-                closeOnMobile();
-              }}
-            >
-              <Box textAlign="left">
-                <Text>{section.label}</Text>
-                <Text fontSize="xs" color="gray.500">{section.description}</Text>
-              </Box>
-            </Button>
-          );
-        })}
-      </VStack>
-
-      <Box p={4} borderTop="1px" borderColor={borderColor} fontSize="xs" color={mutedColor} textAlign="center">
-        MyRBE RetroStudio
-      </Box>
-    </VStack>
-  );
+  
 
   const renderContent = () => {
     if (activeSection === 'request') {
@@ -583,26 +505,16 @@ export default function RetroStudio() {
     );
   };
 
-  const activeMetadata = sections.find((section) => section.id === activeSection);
+  
 
   return (
-    <SidebarLayout sidebar={sidebarContent}>
-      <VStack align="stretch" spacing={0} h="full" w="full">
-        <Box p={{ base: 4, md: 6 }} borderBottom="1px" borderColor={borderColor} bg={cardBg}>
-          <HStack justify="space-between" align="start" spacing={4} wrap="wrap">
-            <Box>
-              <Text fontSize="xs" fontWeight="600" color="red.500">MYRBE / RETROSTUDIO</Text>
-              <Text fontSize="xl" fontWeight="700" color={headingColor}>{activeMetadata.label}</Text>
-              <Text color={mutedColor}>{activeMetadata.description}</Text>
-            </Box>
-            <Button as={RouterLink} to="/dashboard/myrbe" variant="outline" size="sm">Retour à MyRBE</Button>
-          </HStack>
-        </Box>
-        <Box flex={1} overflowY="auto" p={{ base: 4, md: 6 }}>
-          {renderContent()}
-        </Box>
-      </VStack>
-    </SidebarLayout>
+    <MyRBELayout
+      title="RetroStudio" subtitle="Coordination audiovisuelle" icon={FiVideo}
+      groups={[{ label: 'Production', items: sections }]}
+      active={activeSection} onSelect={setActiveSection}
+    >
+      {renderContent()}
+    </MyRBELayout>
   );
 }
 

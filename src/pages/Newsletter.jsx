@@ -1,13 +1,7 @@
+import MyRBELayout from '../components/Layout/MyRBELayout';
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Box, Heading, HStack, VStack, Button, Table, Thead, Tbody, Tr, Th, Td,
-  Input, useToast, IconButton, Text, Flex, Tag, TagLabel, TagCloseButton, 
-  Alert, AlertIcon, Spinner, Center, Badge, Stat, StatLabel, StatNumber,
-  StatGroup, FormControl, FormLabel, Select, Modal, ModalOverlay, ModalContent,
-  ModalHeader, ModalBody, ModalFooter, ModalCloseButton, useDisclosure,
-  Textarea, Switch
-} from "@chakra-ui/react";
+import { Box, Heading, HStack, VStack, Button, Table, Thead, Tbody, Tr, Th, Td, Input, useToast, IconButton, Text, Flex, Tag, TagLabel, TagCloseButton, Alert, AlertIcon, Spinner, Center, Badge, Stat, StatLabel, StatNumber, StatGroup, FormControl, FormLabel, Select, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, useDisclosure, Textarea, Switch } from "@chakra-ui/react";
 import { FiRefreshCw, FiTrash2, FiMail, FiPlus, FiDownload, FiEdit, FiUsers } from "react-icons/fi";
 import { useUser } from '../context/UserContext';
 import { newsletterAPI } from '../api/newsletter.js';
@@ -232,17 +226,12 @@ export default function Newsletter() {
   }
 
   return (
-    <Box p={6}>
-      <VStack spacing={6} align="stretch">
-        {/* Header avec titre et actions principales */}
-        <HStack justify="space-between">
-          <VStack align="start" spacing={1}>
-            <Heading size="lg">📧 Gestion Newsletter</Heading>
-            <Text fontSize="sm" color="gray.600">
-              Gérez les abonnements à la newsletter RétroBus Essonne
-            </Text>
-          </VStack>
-          <HStack>
+    <MyRBELayout title="Newsletter" subtitle="Abonnés & campagnes" icon={FiMail}
+      groups={[{ label: 'Communication', items: [
+        { id: 'subscribers', label: 'Abonnés', description: 'Inscriptions et suivi', icon: FiMail, to: '/accueil/myrbe/newsletter' },
+        { id: 'campaigns', label: 'Campagnes', description: 'Création et envois', icon: FiMail, to: '/dashboard/newsletter-campaigns' },
+      ] }]}
+      active="subscribers" headerActions={<>
             <Button
               leftIcon={<FiRefreshCw />}
               size="sm"
@@ -271,8 +260,11 @@ export default function Newsletter() {
             >
               Campagnes
             </Button>
-          </HStack>
-        </HStack>
+          </>}
+    >
+      <VStack spacing={6} align="stretch">
+        {/* Header avec titre et actions principales */}
+        
 
         {/* Statistiques */}
         <StatGroup>
@@ -543,6 +535,6 @@ export default function Newsletter() {
           </ModalContent>
         </Modal>
       </VStack>
-    </Box>
+    </MyRBELayout>
   );
 }

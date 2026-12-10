@@ -1,17 +1,7 @@
+import MyRBELayout from '../components/Layout/MyRBELayout';
 import React, { useState, useEffect } from 'react';
-import {
-  Box, Button, VStack, HStack, Heading, Text, Table, Thead, Tbody, Tr, Th, Td,
-  Badge, IconButton, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody,
-  ModalFooter, ModalCloseButton, FormControl, FormLabel, Input, Textarea,
-  useDisclosure, useToast, Spinner, Center, Alert, AlertIcon, Tabs, TabList,
-  Tab, TabPanels, TabPanel, Progress, Stat, StatLabel, StatNumber, StatGroup,
-  Accordion, AccordionItem, AccordionButton, AccordionPanel, AccordionIcon,
-  Code, Divider
-} from '@chakra-ui/react';
-import { 
-  FiPlus, FiEye, FiSend, FiEdit, FiTrash2, FiMail, FiBarChart2, 
-  FiClock, FiCheck, FiX, FiRefreshCw 
-} from 'react-icons/fi';
+import { Box, Button, VStack, HStack, Text, Table, Thead, Tbody, Tr, Th, Td, Badge, IconButton, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, FormControl, FormLabel, Input, Textarea, useDisclosure, useToast, Spinner, Center, Alert, AlertIcon, Tabs, TabList, Tab, TabPanels, TabPanel, Progress, Stat, StatLabel, StatNumber, StatGroup, Accordion, AccordionItem, AccordionButton, AccordionPanel, AccordionIcon, Code, Divider } from '@chakra-ui/react';
+import { FiPlus, FiEye, FiSend, FiEdit, FiTrash2, FiMail, FiBarChart2, FiClock, FiCheck, FiX, FiRefreshCw } from 'react-icons/fi';
 import { useUser } from '../context/UserContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:4000';
@@ -272,17 +262,12 @@ export default function NewsletterCampaigns() {
   };
 
   return (
-    <Box p={6}>
-      <VStack spacing={6} align="stretch">
-        {/* Header */}
-        <HStack justify="space-between">
-          <VStack align="start" spacing={1}>
-            <Heading size="lg">📧 Campagnes Newsletter</Heading>
-            <Text fontSize="sm" color="gray.600">
-              Créez et gérez vos campagnes d'emailing
-            </Text>
-          </VStack>
-          <HStack>
+    <MyRBELayout title="Newsletter" subtitle="Abonnés & campagnes" icon={FiMail}
+      groups={[{ label: 'Communication', items: [
+        { id: 'subscribers', label: 'Abonnés', description: 'Inscriptions et suivi', icon: FiMail, to: '/accueil/myrbe/newsletter' },
+        { id: 'campaigns', label: 'Campagnes', description: 'Création et envois', icon: FiMail, to: '/dashboard/newsletter-campaigns' },
+      ] }]}
+      active="campaigns" headerActions={<>
             <Button
               leftIcon={<FiRefreshCw />}
               onClick={fetchCampaigns}
@@ -299,8 +284,11 @@ export default function NewsletterCampaigns() {
             >
               Nouvelle campagne
             </Button>
-          </HStack>
-        </HStack>
+          </>}
+    >
+      <VStack spacing={6} align="stretch">
+        {/* Header */}
+        
 
         {/* Liste des campagnes */}
         <Box borderWidth="1px" borderRadius="lg" overflow="hidden">
@@ -611,6 +599,6 @@ export default function NewsletterCampaigns() {
           </ModalFooter>
         </ModalContent>
       </Modal>
-    </Box>
+    </MyRBELayout>
   );
 }

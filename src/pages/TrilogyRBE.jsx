@@ -1,48 +1,10 @@
+import MyRBELayout from '../components/Layout/MyRBELayout';
 import React from 'react';
-import {
-  Box,
-  VStack,
-  HStack,
-  SimpleGrid,
-  Button,
-  Heading,
-  Text,
-  Card,
-  CardBody,
-  CardHeader,
-  Badge,
-  Divider,
-  useColorModeValue,
-  Icon,
-  Progress,
-  Stat,
-  StatLabel,
-  StatNumber,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
-  Alert,
-  AlertIcon,
-} from '@chakra-ui/react';
-import { Link as RouterLink } from 'react-router-dom';
-import {
-  FiBarChart2,
-  FiTrendingUp,
-  FiUsers,
-  FiCheckCircle,
-  FiLayout,
-  FiShield,
-  FiTarget,
-  FiType,
-  FiLayers,
-  FiAlertTriangle,
-  FiXCircle,
-} from 'react-icons/fi';
-import SidebarLayout from '../components/SidebarLayout';
-import { useSidebar } from '../context/SidebarContext';
+import { Box, VStack, HStack, SimpleGrid, Button, Heading, Text, Card, CardBody, CardHeader, Badge, Divider, useColorModeValue, Icon, Progress, Stat, StatLabel, StatNumber, Table, Thead, Tbody, Tr, Th, Td, Alert, AlertIcon } from '@chakra-ui/react';
+
+import { FiBarChart2, FiTrendingUp, FiUsers, FiCheckCircle, FiLayout, FiShield, FiTarget, FiType, FiLayers, FiAlertTriangle, FiXCircle } from 'react-icons/fi';
+
+
 import { TriangleErrorIcon } from '../components/icons';
 
 const trilogyColorGroups = [
@@ -210,101 +172,20 @@ function TrilogyAllianceCard({ alliance }) {
 
 export default function TrilogyRBE() {
   const cardBg = useColorModeValue('white', 'gray.800');
-  const { closeOnMobile } = useSidebar();
+  
 
-  const sidebarContent = (
-    <VStack align="stretch" spacing={0} w="full" h="full">
-      <Box p={6} borderBottom="1px" borderColor="gray.200">
-        <HStack spacing={3}>
-          <Icon as={FiLayout} color="rbe.500" boxSize={6} />
-          <Box>
-            <Heading size="md" color="gray.800">Trilogy RBE</Heading>
-            <Text fontSize="sm" color="gray.500">Layouts & composants</Text>
-          </Box>
-        </HStack>
-      </Box>
-
-      <VStack align="stretch" spacing={0} px={3} py={4} flex={1}>
-        <Button
-          variant="ghost"
-          justifyContent="flex-start"
-          w="full"
-          bg="blue.50"
-          borderLeft="3px"
-          borderColor="blue.500"
-          borderRadius={0}
-          px={4}
-          py={6}
-          fontSize="sm"
-          fontWeight="600"
-          color="blue.600"
-        >
-          Trilogy Interne
-        </Button>
-
-        <Button
-          as={RouterLink}
-          to="/dashboard/trilogy-rbe/externe"
-          variant="ghost"
-          justifyContent="flex-start"
-          w="full"
-          borderLeft="3px"
-          borderColor="transparent"
-          borderRadius={0}
-          px={4}
-          py={6}
-          fontSize="sm"
-          fontWeight="500"
-          _hover={{ bg: 'gray.100', borderLeftColor: 'blue.500' }}
-          onClick={closeOnMobile}
-        >
-          Trilogy Externe
-        </Button>
-
-        <Button
-          as={RouterLink}
-          to="/dashboard/trilogy-rbe/ressourcery"
-          variant="ghost"
-          justifyContent="flex-start"
-          w="full"
-          borderLeft="3px"
-          borderColor="transparent"
-          borderRadius={0}
-          px={4}
-          py={6}
-          fontSize="sm"
-          fontWeight="500"
-          _hover={{ bg: 'gray.100', borderLeftColor: 'blue.500' }}
-          onClick={closeOnMobile}
-        >
-          Trilogy Ressourcery
-        </Button>
-      </VStack>
-
-      <Box p={4} borderTop="1px" borderColor="gray.200" fontSize="xs" color="gray.500" textAlign="center" w="full">
-        MyRBE Trilogy
-      </Box>
-    </VStack>
-  );
+  
 
   return (
-    <SidebarLayout sidebar={sidebarContent}>
-      <VStack align="stretch" spacing={0} h="full" w="full">
-        <Box p={6} borderBottom="1px" borderColor="gray.200" bg="white">
-          <HStack justify="space-between">
-            <Box>
-              <Heading size="lg">Trilogy RBE - Interne</Heading>
-              <Text fontSize="sm" color="gray.500">
-                Démonstration des composants avec le layout Finance
-              </Text>
-            </Box>
-            <Button as={RouterLink} to="/dashboard/trilogy-rbe/externe" variant="outline" colorScheme="blue" onClick={closeOnMobile}>
-              Voir layout Externe
-            </Button>
-          </HStack>
-        </Box>
-
-        <Box flex={1} overflowY="auto" p={6} w="full">
+    <MyRBELayout
+      title="Trilogy RBE" subtitle="Layouts & composants" icon={FiLayout}
+      groups={[{ label: 'Référentiel', items: [
+        { id: 'interne', label: 'Trilogy Interne', to: '/accueil/myrbe/trilogy-rbe' },
+        { id: 'externe', label: 'Trilogy Externe', to: '/dashboard/trilogy-rbe/externe' },
+        { id: 'resources', label: 'Trilogy Ressourcery', to: '/dashboard/trilogy-rbe/ressourcery' },
+      ] }]}
+      active="interne" headerSubtitle="Composants et thème URBEX"
+    >
           <VStack spacing={6} align="stretch">
         {/* Section Couleurs */}
         <Box>
@@ -618,8 +499,6 @@ export default function TrilogyRBE() {
           </Text>
         </Box>
           </VStack>
-        </Box>
-      </VStack>
-    </SidebarLayout>
+        </MyRBELayout>
   );
 }

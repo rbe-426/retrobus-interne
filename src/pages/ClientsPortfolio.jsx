@@ -1,11 +1,7 @@
+import MyRBELayout from '../components/Layout/MyRBELayout';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Box, Container, Heading, Text, HStack, VStack, Button, Input, Select, Textarea, Badge, SimpleGrid,
-  Card, CardBody, FormControl, FormLabel, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody,
-  ModalFooter, ModalCloseButton, Menu, MenuButton, MenuList, MenuItem, MenuDivider, MenuOptionGroup, MenuItemOption, StatHelpText, Flex, Icon, Drawer, DrawerOverlay, DrawerContent, DrawerBody, Table, Thead, Tbody, Tr, Th, Td, IconButton, Stat, StatLabel, StatNumber,
-  Spinner, Tag, TagLabel, useDisclosure, useToast, useColorModeValue, InputGroup, InputLeftElement, Divider, Tooltip
-} from '@chakra-ui/react';
-import { FiPlus, FiSearch, FiTrash2, FiDownload, FiFileText, FiFolder, FiEdit2, FiMenu, FiArchive, FiMoreHorizontal, FiPrinter, FiBriefcase, FiUsers, FiLayers, FiChevronDown, FiActivity, FiAlertCircle } from 'react-icons/fi';
+import { Box, Container, Heading, Text, HStack, VStack, Button, Input, Select, Textarea, Badge, SimpleGrid, Card, CardBody, FormControl, FormLabel, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, Menu, MenuButton, MenuList, MenuItem, MenuDivider, MenuOptionGroup, MenuItemOption, StatHelpText, Table, Thead, Tbody, Tr, Th, Td, IconButton, Stat, StatLabel, StatNumber, Spinner, Tag, TagLabel, useDisclosure, useToast, useColorModeValue, InputGroup, InputLeftElement, Divider, Tooltip } from '@chakra-ui/react';
+import { FiPlus, FiSearch, FiTrash2, FiDownload, FiFileText, FiFolder, FiEdit2, FiArchive, FiMoreHorizontal, FiPrinter, FiBriefcase, FiUsers, FiLayers, FiChevronDown, FiActivity, FiAlertCircle } from 'react-icons/fi';
 import { Link as RouterLink } from 'react-router-dom';
 import { fetchWithCSRF } from '../lib/csrfClient.js';
 import DevisWizard from '../components/Finance/DevisWizard.jsx';
@@ -395,7 +391,7 @@ export default function ClientsPortfolio() {
   const [docClientFilter, setDocClientFilter] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [importing, setImporting] = useState(false);
-  const navDrawer = useDisclosure();
+  
   const clientModal = useDisclosure();
   const portfolioModal = useDisclosure();
 
@@ -656,41 +652,9 @@ export default function ClientsPortfolio() {
   }, [documents, query, docTypeFilter, docClientFilter, showArchived]);
 
   const openWizard = (patch) => setWizard({ open: true, client: null, type: 'QUOTE', doc: null, sourceQuote: null, ...patch });
-  const current = NAV.find((n) => n.id === section);
+  
 
-  const nav = (
-    <VStack align="stretch" spacing={0} h="full">
-      <Box px={5} py={5} borderBottomWidth="1px" borderColor="whiteAlpha.300">
-        <HStack spacing={3}>
-          <Flex w="36px" h="36px" align="center" justify="center" bg="rbe.500" color="white" borderRadius="md"><Icon as={FiBriefcase} boxSize={5} /></Flex>
-          <Box minW={0}><Heading size="sm" color="white">Clients & documents</Heading><Text fontSize="xs" color="whiteAlpha.700">Administration URBEX</Text></Box>
-        </HStack>
-      </Box>
-      <VStack align="stretch" spacing={1} px={3} py={5} flex={1}>
-        {NAV.map((item) => {
-          const active = item.id === section;
-          return (
-            <Button key={item.id} variant="ghost" justifyContent="flex-start" minH="46px" px={3}
-              color={active ? 'white' : 'whiteAlpha.800'} bg={active ? 'rbe.500' : 'transparent'}
-              borderLeft="3px solid" borderLeftColor={active ? 'white' : 'transparent'} borderRadius="md"
-              _hover={{ bg: active ? 'rbe.600' : 'whiteAlpha.200', color: 'white' }}
-              onClick={() => { setSection(item.id); setQuery(''); navDrawer.onClose(); }}>
-              <HStack spacing={3} w="full" minW={0}>
-                <Icon as={item.icon} boxSize={4} flexShrink={0} />
-                <Box textAlign="left" minW={0}>
-                  <Text fontSize="sm" fontWeight={active ? '700' : '600'} noOfLines={1}>{item.label}</Text>
-                  <Text fontSize="xs" color={active ? 'whiteAlpha.800' : 'whiteAlpha.600'} noOfLines={1}>{item.description}</Text>
-                </Box>
-              </HStack>
-            </Button>
-          );
-        })}
-      </VStack>
-      <Box px={5} py={4} borderTopWidth="1px" borderColor="whiteAlpha.300">
-        <Button as={RouterLink} to="/accueil/myrbe/gestion-financiere" size="xs" variant="link" color="whiteAlpha.700">← Gestion financière</Button>
-      </Box>
-    </VStack>
-  );
+  
 
   const searchBox = (placeholder) => (
     <InputGroup maxW="320px">
@@ -993,24 +957,14 @@ export default function ClientsPortfolio() {
   );
 
   return (
-    <Flex minH="calc(100vh - 80px)" bg="gray.50" align="stretch">
-      <Box display={{ base: 'none', lg: 'block' }} w="280px" flexShrink={0} bg="gray.900" position="sticky" top={0} h="calc(100vh - 80px)">{nav}</Box>
-      <Drawer isOpen={navDrawer.isOpen} placement="left" onClose={navDrawer.onClose} size="xs">
-        <DrawerOverlay /><DrawerContent bg="gray.900"><DrawerBody p={0}>{nav}</DrawerBody></DrawerContent>
-      </Drawer>
-      <Box flex={1} minW={0}>
-        <Flex minH="72px" px={{ base: 4, md: 6 }} bg="white" borderBottomWidth="1px" borderColor="gray.200" align="center" gap={3}>
-          <IconButton display={{ base: 'inline-flex', lg: 'none' }} icon={<FiMenu />} aria-label="Ouvrir la navigation" variant="outline" color="rbe.600" borderColor="rbe.300" onClick={navDrawer.onOpen} />
-          <Box minW={0}>
-            <Text fontSize="xs" fontWeight="700" color="rbe.600" textTransform="uppercase">Clients & documents</Text>
-            <Heading size="md" noOfLines={1}>{current?.label}</Heading>
-          </Box>
-        </Flex>
-        <Box p={{ base: 4, md: 6 }} maxW="1440px">
-          {section === 'overview' ? overviewSection : section === 'documents' ? documentsSection : section === 'clients' ? clientsSection : portfoliosSection}
-        </Box>
-      </Box>
-
+    <>
+      <MyRBELayout title="Clients & documents" subtitle="Administration URBEX" icon={FiBriefcase}
+        groups={[{ label: 'Gestion', items: NAV }]} active={section}
+        onSelect={(id) => { setSection(id); setQuery(''); }}
+        sidebarFooter={<Button as={RouterLink} to="/accueil/myrbe/gestion-financiere" size="sm" variant="link" color="whiteAlpha.800" minH="44px">Gestion financière</Button>}
+      >
+        {section === 'overview' ? overviewSection : section === 'documents' ? documentsSection : section === 'clients' ? clientsSection : portfoliosSection}
+      </MyRBELayout>
       <PortfolioDetail
         portfolio={portfolios.find((p) => p.id === openPortfolioId) || null}
         clients={clients}
@@ -1018,7 +972,7 @@ export default function ClientsPortfolio() {
         onClose={() => setOpenPortfolioId(null)}
         onOpenClient={(c) => { setOpenPortfolioId(null); setSelected(c); }}
       />
-      <ClientDetail
+<ClientDetail
         client={selected}
         portfolios={portfolios}
         onClose={() => setSelected(null)}
@@ -1027,9 +981,9 @@ export default function ClientsPortfolio() {
         onStatusChange={async (d, code, done) => { await changeStatus(d, code, false); done(); }}
         onAssign={assignPortfolio}
       />
-      <ClientModal isOpen={clientModal.isOpen} onClose={clientModal.onClose} client={editingClient} portfolios={portfolios} onSaved={load} />
-      <PortfolioModal isOpen={portfolioModal.isOpen} onClose={portfolioModal.onClose} portfolio={portfolioModal.isOpen ? editingPortfolio : null} onSaved={load} />
-      <DevisWizard
+<ClientModal isOpen={clientModal.isOpen} onClose={clientModal.onClose} client={editingClient} portfolios={portfolios} onSaved={load} />
+<PortfolioModal isOpen={portfolioModal.isOpen} onClose={portfolioModal.onClose} portfolio={portfolioModal.isOpen ? editingPortfolio : null} onSaved={load} />
+<DevisWizard
         isOpen={wizard.open}
         onClose={() => setWizard((w) => ({ ...w, open: false }))}
         onSave={saveDocument}
@@ -1039,6 +993,6 @@ export default function ClientsPortfolio() {
         sourceQuote={wizard.sourceQuote}
         documents={documents}
       />
-    </Flex>
+    </>
   );
 }

@@ -1,13 +1,7 @@
+import MyRBELayout from '../components/Layout/MyRBELayout';
 import React, { useEffect, useState } from 'react';
-import {
-  Badge, Box, Button, Card, CardBody, Divider, Drawer, DrawerBody,
-  DrawerContent, DrawerCloseButton, DrawerOverlay, Flex, Heading, HStack, Icon, IconButton,
-  SimpleGrid, Spinner, Text, VStack, useDisclosure,
-} from '@chakra-ui/react';
-import {
-  FiActivity, FiBarChart2, FiBookOpen, FiCommand, FiCpu, FiFileText, FiGift,
-  FiAlertTriangle, FiHome, FiLink, FiMenu, FiMessageCircle, FiSettings, FiShield, FiSmile, FiUserPlus,
-} from 'react-icons/fi';
+import { Badge, Box, Button, Card, CardBody, Divider, Flex, Heading, HStack, Icon, SimpleGrid, Spinner, Text, VStack } from '@chakra-ui/react';
+import { FiActivity, FiBarChart2, FiBookOpen, FiCommand, FiCpu, FiFileText, FiGift, FiAlertTriangle, FiHome, FiLink, FiMessageCircle, FiSettings, FiShield, FiSmile, FiUserPlus } from 'react-icons/fi';
 import Bot920ConfigurationPanel from '../components/Bot920ConfigurationPanel.jsx';
 import Bot920AutoModCenter from '../components/Bot920AutoModCenter.jsx';
 import Bot920GuildContext from '../components/Bot920GuildContext.jsx';
@@ -106,18 +100,14 @@ function PendingModule({ sectionId }) {
 
 export default function Bot920Management() {
   const [activeSection, setActiveSection] = useState('overview');
-  const mobileNavigation = useDisclosure();
-  const activeItem = NAVIGATION_GROUPS.flatMap((group) => group.items).find((item) => item.id === activeSection);
-  const selectSection = (sectionId) => { setActiveSection(sectionId); mobileNavigation.onClose(); };
-  const navigation = <VStack align="stretch" spacing={0} h="full">
-    <Box px={5} py={5} borderBottomWidth="1px" borderColor="whiteAlpha.300"><HStack spacing={3}><Flex w="36px" h="36px" align="center" justify="center" bg="rbe.500" color="white" borderRadius="md"><Icon as={FiCpu} boxSize={5} /></Flex><Box minW={0}><Heading size="sm" color="white">920 Le Bot !</Heading><Text fontSize="xs" color="whiteAlpha.700">Administration URBEX</Text></Box></HStack></Box>
-    <VStack align="stretch" spacing={5} px={3} py={5} flex={1} overflowY="auto">{NAVIGATION_GROUPS.map((group) => <Box key={group.label}><Text px={3} mb={2} fontSize="xs" fontWeight="700" letterSpacing="0.08em" color="whiteAlpha.600" textTransform="uppercase">{group.label}</Text><VStack align="stretch" spacing={1}>{group.items.map((item) => { const isActive = item.id === activeSection; return <Button key={item.id} variant="ghost" justifyContent="flex-start" minH="46px" px={3} color={isActive ? 'white' : 'whiteAlpha.800'} bg={isActive ? 'rbe.500' : 'transparent'} borderLeft="3px solid" borderLeftColor={isActive ? 'white' : 'transparent'} borderRadius="md" _hover={{ bg: isActive ? 'rbe.600' : 'whiteAlpha.200', color: 'white' }} onClick={() => selectSection(item.id)}><HStack spacing={3} w="full" minW={0}><Icon as={item.icon} boxSize={4} flexShrink={0} /><Box textAlign="left" minW={0}><Text fontSize="sm" fontWeight={isActive ? '700' : '600'} noOfLines={1}>{item.label}</Text><Text fontSize="xs" color={isActive ? 'whiteAlpha.800' : 'whiteAlpha.600'} noOfLines={1}>{item.description}</Text></Box></HStack></Button>; })}</VStack></Box>)}</VStack>
-    <Box px={5} py={4} borderTopWidth="1px" borderColor="whiteAlpha.300"><Text fontSize="xs" color="whiteAlpha.600">RétroBus Essonne</Text></Box>
-  </VStack>;
+  
+  
+  
+  
 
-  return <Flex minH="calc(100dvh - var(--urbex-header-height, 0px))" bg="gray.50" align="stretch">
-    <Box display={{ base: 'none', lg: 'block' }} w="280px" flexShrink={0} bg="gray.900" position="sticky" top="var(--urbex-header-height, 0px)" h="calc(100dvh - var(--urbex-header-height, 0px))">{navigation}</Box>
-    <Drawer isOpen={mobileNavigation.isOpen} placement="left" onClose={mobileNavigation.onClose} size="xs"><DrawerOverlay /><DrawerContent bg="gray.900"><DrawerCloseButton color="white" /><DrawerBody p={0}>{navigation}</DrawerBody></DrawerContent></Drawer>
-    <Box flex={1} minW={0}><Flex minH="72px" px={{ base: 4, md: 6 }} py={2} wrap="wrap" bg="white" borderBottomWidth="1px" borderColor="gray.200" align="center" justify="space-between" gap={4}><HStack minW={0} spacing={3}><IconButton display={{ base: 'inline-flex', lg: 'none' }} icon={<FiMenu />} aria-label="Ouvrir la navigation du bot" variant="outline" color="rbe.600" borderColor="rbe.300" onClick={mobileNavigation.onOpen} /><Box minW={0}><Text fontSize="xs" fontWeight="700" color="rbe.600" textTransform="uppercase">920 Le Bot !</Text><Heading size="md" noOfLines={1}>{activeItem?.label}</Heading></Box></HStack><Badge colorScheme="gray" variant="subtle" flexShrink={0}>Données live non connectées</Badge></Flex><Box p={{ base: 4, md: 6 }} maxW="1440px">{activeSection === 'overview' ? <Overview /> : activeSection === 'moderation' ? <Bot920ModerationCenter /> : activeSection === 'automod' ? <Bot920AutoModCenter /> : activeSection === 'logs' ? <Bot920LogsCenter /> : activeSection === 'jeremonte' ? <Bot920FeedbackCenter /> : <PendingModule sectionId={activeSection} />}</Box></Box>
-  </Flex>;
+  return <MyRBELayout
+      title="920 Le Bot !" subtitle="Administration URBEX" icon={FiCpu}
+      groups={NAVIGATION_GROUPS} active={activeSection} onSelect={setActiveSection}
+      headerActions={<Badge colorScheme="gray" variant="subtle">Données live non connectées</Badge>}
+    >{activeSection === 'overview' ? <Overview /> : activeSection === 'moderation' ? <Bot920ModerationCenter /> : activeSection === 'automod' ? <Bot920AutoModCenter /> : activeSection === 'logs' ? <Bot920LogsCenter /> : activeSection === 'jeremonte' ? <Bot920FeedbackCenter /> : <PendingModule sectionId={activeSection} />}</MyRBELayout>;
 }
