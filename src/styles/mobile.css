@@ -5,6 +5,10 @@
   overflow-wrap: anywhere;
 }
 
+.urbex-main:has(.myrbe-layout) + footer {
+  margin-top: 0;
+}
+
 .urbex-main :where(div):has(> table),
 .chakra-table__container {
   min-width: 0;

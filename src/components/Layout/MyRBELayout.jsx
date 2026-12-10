@@ -130,7 +130,7 @@ export default function MyRBELayout({
           </HStack>
           {headerActions && <Flex gap={3} wrap="wrap" align="center" minW={0}>{headerActions}</Flex>}
         </Flex>
-        <Box p={{ base: 4, md: 6 }} maxW="1440px" minW={0}>{children}</Box>
+        <Box p={{ base: 4, md: 6 }} w="full" minW={0}>{children}</Box>
       </Box>
     </Flex>
   );

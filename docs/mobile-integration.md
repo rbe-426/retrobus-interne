@@ -1,5 +1,36 @@
 # Intégration mobile
 
+## Pages de gestion MyRBE (React / Chakra)
+
+Le composant `src/components/Layout/MyRBELayout.jsx` reprend le design
+d'Appels aux Projets : sidebar `gray.900` de 280 px, navigation active
+`rbe.500`, en-tête blanc et contenu sur fond `gray.50`. Il utilise la police
+Montserrat du thème URBEX, sans inversion CSS des couleurs.
+
+- Les pages fournissent leurs groupes de navigation, la rubrique active,
+  les actions d'en-tête et le contenu métier. Les liens de navigation peuvent
+  utiliser `to` ; les rubriques locales utilisent `onSelect`.
+- `WorkspaceLayout` adapte les pages à sections `render`, et `AgLayout` les
+  espaces d'assemblée générale, vers cette même structure.
+- Sur petit écran, la navigation s'ouvre dans un Drawer avec bouton de fermeture,
+  fermeture après sélection et retour du focus au bouton de menu.
+- La sidebar tient compte de `--urbex-header-height`. La page défile normalement ;
+  seule la navigation latérale longue possède son propre défilement.
+- Le contenu occupe toute la largeur disponible après la sidebar, sans plafond
+  global de 1440 px. Les limites de largeur d'un formulaire restent locales.
+- La règle `.urbex-main:has(.myrbe-layout) + footer` supprime uniquement la marge
+  du footer des pages utilisant ce layout, y compris les routes historiques.
+- Le Musée, RétroMail et les écrans de conduite/cartographie Inéo gardent leurs
+  interfaces dédiées. L'accueil MyRBE conserve son rôle de lanceur.
+
+Contrôles de régression : changer de rubrique, suivre un lien de navigation,
+ouvrir/fermer le menu au clavier et sur mobile, vérifier les formulaires et
+modales, puis mesurer l'absence de débordement horizontal et de bande vide avant
+le footer à 375, 768, 1600 et 1920 px. Les données métier doivent être simulées
+localement pour ces contrôles ; ne pas créer de dossiers de test en production.
+
+## Exemples HTML génériques
+
 1) Dans votre layout principal (ex: _layout.html, index.cshtml, base.twig, etc.), ajoutez la balise viewport:
 ```html
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
