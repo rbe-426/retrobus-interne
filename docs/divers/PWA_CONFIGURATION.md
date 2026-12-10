@@ -223,6 +223,47 @@ iOS a quelques limitations PWA :
 
 ---
 
+## Confidentialité et publication Google Play
+
+La politique du site public et d'URBEX est une page HTML autonome :
+`public/politique-confidentialite.html`, présente à l'identique dans les projets
+Externe et Interne. Elle ne dépend ni de React, ni de l'API, ni d'une connexion
+utilisateur et ne charge aucun script tiers. Toute modification du texte doit
+être reportée dans les deux copies.
+
+- URL à renseigner dans **Contenu de l'application > Politique de confidentialité** :
+  `https://www.association-rbe.fr/politique-confidentialite.html`.
+- Ne pas utiliser `/mentions-legales` : cette page décrit l'éditeur et les
+  responsabilités, pas l'ensemble des traitements de données.
+- La section `#suppression` décrit la demande de suppression de compte URBEX et
+  des données associées par email. Le lien doit rester accessible sans compte.
+  Ce texte ne met pas en place de suppression automatique : les demandes
+  doivent être effectivement traitées par l'association.
+- Les anciens liens `/rgpd` restent compatibles. Les règles Vercel servent
+  directement le HTML ; en navigation React, la page rejoint ce même document.
+- Le lien est disponible sur l'écran de connexion et dans le footer URBEX,
+  ainsi que dans les mentions légales et le footer du site public.
+- Le document autonome reste accessible pendant la maintenance du site public.
+
+Avant de demander un nouvel examen :
+
+1. Faire valider le contenu par le responsable des traitements, notamment les
+   critères de conservation des positions GPS, fichiers, journaux et sauvegardes,
+   les prestataires et les garanties de transfert. Les délais opérationnels qui
+   n'ont pas été confirmés ne doivent pas être inventés.
+2. Vérifier les mécanismes de consentement du site public (audience/publicité)
+   et les informations présentées au moment des demandes d'autorisation URBEX.
+   Une politique publiée ne remplace pas ces mécanismes.
+3. Déployer Externe **et** Interne, puis ouvrir l'URL en navigation privée,
+   sans JavaScript et sur mobile. Vérifier qu'elle affiche bien le document
+   complet et ne redirige ni vers la connexion ni vers la maintenance.
+4. Vérifier que les déclarations **Sécurité des données** correspondent aux
+   fonctionnalités réellement distribuées dans la PWA/TWA, notamment les
+   données de compte, documents et localisation.
+5. Enregistrer la nouvelle URL dans Play Console, puis envoyer les changements
+   depuis l'aperçu de la publication. Cette correction ne garantit pas à elle
+   seule l'acceptation de l'application.
+
 ## 🐛 Dépannage
 
 ### Service Worker non enregistré

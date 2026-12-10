@@ -333,7 +333,7 @@ export default function App() {
         
         {/* � Pages légales */}
         <Route path="/mentions-legales" element={<ProtectedRoute><MentionsLegales /></ProtectedRoute>} />
-        <Route path="/rgpd" element={<ProtectedRoute><RGPD /></ProtectedRoute>} />        
+        <Route path="/rgpd" element={<RGPD />} />
         {/* 📝 Historique */}
         <Route path="/changelog" element={<ProtectedRoute><Changelogs /></ProtectedRoute>} />        
         {/* 👥 Gestion de l'équipe */}
