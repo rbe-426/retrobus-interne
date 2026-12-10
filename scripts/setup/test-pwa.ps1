@@ -4,7 +4,10 @@
 Write-Host "Test de la configuration PWA - RetroBus Essonne" -ForegroundColor Cyan
 Write-Host ""
 
-$publicDir = "C:\Dev\RETROBUS_ESSONNE\interne\public"
+$ErrorActionPreference = 'Stop'
+$projectDir = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+$publicDir = Join-Path $projectDir 'public'
+Add-Type -AssemblyName System.Drawing
 
 # Verifier les fichiers essentiels
 Write-Host "Verification des fichiers..." -ForegroundColor Yellow
@@ -13,9 +16,10 @@ Write-Host ""
 $files = @(
     @{ Path = "$publicDir\manifest.json"; Name = "manifest.json" },
     @{ Path = "$publicDir\service-worker.js"; Name = "service-worker.js" },
-    @{ Path = "$publicDir\icons\icon-192.png"; Name = "icon-192.png" },
-    @{ Path = "$publicDir\icons\icon-512.png"; Name = "icon-512.png" },
-    @{ Path = "$publicDir\icons\icon-maskable-512.png"; Name = "icon-maskable-512.png" }
+    @{ Path = "$publicDir\icons\urbex-192.png"; Name = "urbex-192.png"; Width = 192 },
+    @{ Path = "$publicDir\icons\urbex-512.png"; Name = "urbex-512.png"; Width = 512 },
+    @{ Path = "$publicDir\icons\urbex-maskable-512.png"; Name = "urbex-maskable-512.png"; Width = 512 },
+    @{ Path = "$publicDir\icons\urbex-180.png"; Name = "urbex-180.png"; Width = 180 }
 )
 
 $allGood = $true
@@ -25,6 +29,17 @@ foreach ($file in $files) {
         $size = (Get-Item $file.Path).Length
         $sizeKB = [math]::Round($size / 1KB, 2)
         Write-Host "   [OK] $($file.Name) - $sizeKB Ko" -ForegroundColor Green
+        if ($file.Width) {
+            $image = [System.Drawing.Image]::FromFile($file.Path)
+            try {
+                if ($image.Width -ne $file.Width -or $image.Height -ne $file.Width) {
+                    Write-Host "   [ERREUR] Dimensions incorrectes : $($file.Name)" -ForegroundColor Red
+                    $allGood = $false
+                }
+            } finally {
+                $image.Dispose()
+            }
+        }
     } else {
         Write-Host "   [ERREUR] $($file.Name) - MANQUANT" -ForegroundColor Red
         $allGood = $false
@@ -45,6 +60,20 @@ if (Test-Path "$publicDir\manifest.json") {
     Write-Host "   Theme color: $($manifest.theme_color)" -ForegroundColor Gray
     Write-Host "   Background: $($manifest.background_color)" -ForegroundColor Gray
     Write-Host "   Icones: $($manifest.icons.Count)" -ForegroundColor Gray
+
+    foreach ($icon in $manifest.icons) {
+        $iconPath = Join-Path $publicDir ($icon.src.TrimStart('/').Replace('/', '\'))
+        if (-not (Test-Path -LiteralPath $iconPath)) {
+            Write-Host "   [ERREUR] Icone referencee absente : $($icon.src)" -ForegroundColor Red
+            $allGood = $false
+        }
+    }
+
+    $alternate = Get-Content "$publicDir\manifest.webmanifest" -Raw | ConvertFrom-Json
+    if (($manifest | ConvertTo-Json -Depth 10 -Compress) -ne ($alternate | ConvertTo-Json -Depth 10 -Compress)) {
+        Write-Host "   [ERREUR] Les deux manifestes divergent" -ForegroundColor Red
+        $allGood = $false
+    }
     
     if ($manifest.theme_color -eq "#d30c4c" -and $manifest.background_color -eq "#0f172a") {
         Write-Host "   [OK] Couleurs correctes" -ForegroundColor Green
@@ -61,7 +90,7 @@ Write-Host ""
 # Verifier index.html
 Write-Host "Verification de index.html..." -ForegroundColor Yellow
 
-$indexPath = "C:\Dev\RETROBUS_ESSONNE\interne\index.html"
+$indexPath = Join-Path $projectDir 'index.html'
 if (Test-Path $indexPath) {
     $indexContent = Get-Content $indexPath -Raw
     
@@ -69,7 +98,7 @@ if (Test-Path $indexPath) {
         @{ Tag = 'rel="manifest"'; Name = "Manifest link" },
         @{ Tag = 'name="theme-color"'; Name = "Theme color" },
         @{ Tag = 'name="apple-mobile-web-app-capable"'; Name = "iOS capable" },
-        @{ Tag = 'rel="apple-touch-icon"'; Name = "Apple touch icon" }
+        @{ Tag = 'href="/icons/urbex-180.png"'; Name = "Apple touch icon" }
     )
     
     foreach ($check in $checks) {
@@ -90,7 +119,7 @@ Write-Host ""
 # Verifier main.jsx
 Write-Host "Verification de main.jsx..." -ForegroundColor Yellow
 
-$mainPath = "C:\Dev\RETROBUS_ESSONNE\interne\src\main.jsx"
+$mainPath = Join-Path $projectDir 'src\main.jsx'
 if (Test-Path $mainPath) {
     $mainContent = Get-Content $mainPath -Raw
     
@@ -137,3 +166,4 @@ if ($allGood) {
 Write-Host ""
 Write-Host "Documentation complete: PWA_CONFIGURATION.md" -ForegroundColor Cyan
 Write-Host ""
+if (-not $allGood) { exit 1 }

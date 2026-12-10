@@ -1,4 +1,4 @@
-# 📱 Configuration PWA - RétroBus Essonne (Interne)
+# 📱 Configuration PWA - URBEX (Interne)
 
 ## ✅ Configuration Complète
 
@@ -11,27 +11,34 @@ Le site interne RétroBus Essonne est maintenant configuré comme une **Progress
 ### 1. **manifest.json** ✅
 - **Emplacement** : `public/manifest.json`
 - **Configuration** :
-  - Nom : "RétroBus Essonne"
-  - Nom court : "RBE"
+  - Nom : "URBEX"
+  - Nom court : "URBEX"
   - Display : standalone (mode app)
   - Start URL : "/"
   - Theme color : `#d30c4c` (rouge RBE)
   - Background color : `#0f172a` (bleu foncé)
 
+`index.html` utilise `manifest.json`. Le fichier historique `manifest.webmanifest`
+conserve la même configuration pour éviter deux identités différentes.
+Les valeurs `start_url` et `scope` sont inchangées.
+
 ### 2. **Icônes PWA** ✅
 - **Emplacement** : `public/icons/`
 - **Fichiers** :
-  - `icon-192.png` (192x192px)
-  - `icon-512.png` (512x512px)
-  - `icon-maskable-512.png` (512x512px, adaptable)
+  - `urbex-192.png` (192x192px, Android et favicon)
+  - `urbex-512.png` (512x512px, visuel original fourni)
+  - `urbex-maskable-512.png` (512x512px, Android avec recadrage)
+  - `urbex-180.png` (180x180px, écran d'accueil iOS)
 
-⚠️ Les icônes actuelles sont des copies de `univers_rbe.png`. Pour une optimisation parfaite, redimensionnez-les aux bonnes dimensions.
+Les variantes sont réellement redimensionnées depuis le visuel `urbex_mobile.png`.
+La version maskable place le visuel à 410x410px, centré sur fond bleu foncé :
+le cercle blanc et le symbole restent dans la zone sûre centrale.
 
 ### 3. **Service Worker** ✅
 - **Emplacement** : `public/service-worker.js`
 - **Fonctionnalités** :
   - Cache des ressources statiques
-  - Mode offline (cache-first pour assets, network-first pour pages)
+  - Stratégie réseau d'abord, puis cache si le réseau échoue
   - Mise à jour automatique toutes les heures
   - Ignore les requêtes API (toujours en réseau)
 
@@ -52,6 +59,10 @@ Le site interne RétroBus Essonne est maintenant configuré comme une **Progress
 - Logs console pour debug
 - Mise à jour périodique
 
+Le cache `retrobus-essonne-v5` contient les nouvelles icônes PNG. Les anciennes
+icônes SVG restent disponibles pour les installations qui n'ont pas encore reçu
+le nouveau manifeste.
+
 ---
 
 ## 🚀 Installation sur Mobile
@@ -61,7 +72,7 @@ Le site interne RétroBus Essonne est maintenant configuré comme une **Progress
 1. **Ouvrir le site** : `https://www.retrobus-interne.fr`
 2. **Menu navigateur** (⋮) → **Ajouter à l'écran d'accueil** ou **Installer l'application**
 3. **Confirmer** l'installation
-4. L'icône RBE apparaît sur l'écran d'accueil
+4. L'icône URBEX apparaît sur l'écran d'accueil
 5. **Lancer** l'app = mode plein écran, sans barre d'adresse
 
 **Alternative** : Une bannière d'installation peut apparaître automatiquement après quelques visites.
@@ -71,9 +82,9 @@ Le site interne RétroBus Essonne est maintenant configuré comme une **Progress
 1. **Ouvrir le site** dans Safari : `https://www.retrobus-interne.fr`
 2. **Taper** sur le bouton **Partager** (icône avec flèche vers le haut)
 3. **Défiler** et sélectionner **"Sur l'écran d'accueil"**
-4. **Modifier** le nom si souhaité (RétroBus Essonne)
+4. **Modifier** le nom si souhaité (URBEX)
 5. **Ajouter**
-6. L'icône RBE apparaît sur l'écran d'accueil
+6. L'icône URBEX apparaît sur l'écran d'accueil
 7. **Lancer** l'app = mode plein écran
 
 ---
@@ -124,37 +135,23 @@ Ouvrir `http://localhost:5173` et vérifier dans la console :
 
 ## 🎨 Personnalisation des Icônes
 
-### Option 1 : Redimensionner avec un outil en ligne (Recommandé)
+1. Préparer un visuel carré localement, sans déformer son ratio.
+2. Produire les dimensions exactes listées ci-dessus.
+3. Pour `maskable`, garder tout le dessin important dans le disque central de
+   rayon 40 % de la largeur ; le fond doit couvrir l'image entière.
+4. Mettre à jour les deux manifestes, les liens HTML et le précache du service
+   worker ensemble. Utiliser de nouveaux noms de fichiers lors d'un changement
+   de visuel et incrémenter la version du cache.
+5. Contrôler les fichiers avec `scripts\setup\test-pwa.ps1` sous Windows,
+   lorsque l'exécution des scripts est autorisée.
 
-1. **Aller sur** : https://squoosh.app/ ou https://www.iloveimg.com/resize-image
-2. **Uploader** : `public/univers_rbe.png`
-3. **Redimensionner** :
-   - 192x192px → Sauvegarder comme `icon-192.png`
-   - 512x512px → Sauvegarder comme `icon-512.png`
-   - 512x512px (avec padding 10%) → `icon-maskable-512.png`
-4. **Remplacer** les fichiers dans `public/icons/`
+L'ancien script `scripts/generate-pwa-icons.mjs` produit uniquement des
+placeholders RBE historiques ; il ne génère pas les nouvelles icônes URBEX.
 
-### Option 2 : Avec ImageMagick (Terminal)
-
-```powershell
-# Installer ImageMagick si nécessaire
-winget install ImageMagick.ImageMagick
-
-# Redimensionner
-cd C:\Dev\RETROBUS_ESSONNE\interne\public
-magick convert univers_rbe.png -resize 192x192 icons/icon-192.png
-magick convert univers_rbe.png -resize 512x512 icons/icon-512.png
-magick convert univers_rbe.png -resize 512x512 -gravity center -extent 640x640 icons/icon-maskable-512.png
-```
-
-### Option 3 : Avec Node.js (sharp)
-
-```bash
-npm install sharp
-
-# Créer un script
-node -e "const sharp = require('sharp'); sharp('public/univers_rbe.png').resize(192, 192).toFile('public/icons/icon-192.png'); sharp('public/univers_rbe.png').resize(512, 512).toFile('public/icons/icon-512.png');"
-```
+La mise à jour d'une icône déjà installée dépend de Chrome et du lanceur Android,
+pas uniquement du cache du site. Après déploiement, rouvrir la PWA ; si l'ancienne
+icône persiste, désinstaller puis réinstaller depuis Chrome. Sur iOS, supprimer
+le raccourci puis l'ajouter à nouveau depuis Safari.
 
 ---
 
@@ -202,7 +199,7 @@ Dans `manifest.json`, modifier `display` :
 
 - ✅ **Installation** sur écran d'accueil (Android + iOS)
 - ✅ **Mode standalone** (sans barre d'adresse)
-- ✅ **Icône personnalisée** RBE
+- ✅ **Icône personnalisée** URBEX
 - ✅ **Couleurs de marque** (rouge + bleu foncé)
 - ✅ **Cache offline** pour navigation basique
 - ✅ **Mise à jour automatique** du service worker
@@ -294,7 +291,7 @@ const CACHE_NAME = 'retrobus-essonne-v2'; // v1 → v2
 ## ✅ Checklist de Vérification
 
 - [ ] `manifest.json` créé avec les bonnes couleurs
-- [ ] 3 icônes créées dans `public/icons/`
+- [ ] 4 icônes URBEX présentes dans `public/icons/`
 - [ ] Icônes redimensionnées aux bonnes tailles
 - [ ] `service-worker.js` créé et fonctionnel
 - [ ] Balises HTML ajoutées dans `index.html`

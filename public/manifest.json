@@ -1,32 +1,32 @@
 {
-  "name": "RétroBus Essonne",
-  "short_name": "RétroBus",
+  "name": "URBEX",
+  "short_name": "URBEX",
   "description": "Espace interne de l'association RétroBus Essonne",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#d30c4c",
+  "background_color": "#0f172a",
   "theme_color": "#d30c4c",
   "orientation": "any",
   "lang": "fr-FR",
   "categories": ["business", "productivity"],
   "icons": [
     {
-      "src": "/icons/icon-192.svg?v=20260825",
+      "src": "/icons/urbex-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icone-512.svg?v=20260825",
+      "src": "/icons/urbex-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-maskable-512.svg?v=20260825",
+      "src": "/icons/urbex-maskable-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "maskable"
     }
   ]
