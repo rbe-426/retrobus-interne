@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Drawer, DrawerBody, DrawerContent, DrawerOverlay, Flex, Heading, HStack, Icon, IconButton, Text, VStack, useDisclosure } from '@chakra-ui/react';
+import { Badge, Box, Button, Drawer, DrawerBody, DrawerCloseButton, DrawerContent, DrawerOverlay, Flex, Heading, HStack, Icon, IconButton, Text, VStack, useDisclosure } from '@chakra-ui/react';
 import { FiMenu, FiUsers } from 'react-icons/fi';
 
 // Layout identique à l'administration « 920 Le Bot ! » : barre latérale sombre + en-tête blanc.
@@ -9,7 +9,7 @@ export default function AgLayout({ title = 'Assemblée générale', subtitle = '
 
   const navigation = (
     <VStack align="stretch" spacing={0} h="full">
-      <Box px={5} py={5} borderBottomWidth="1px" borderColor="whiteAlpha.300">
+      <Box pl={5} pr={{ base: 14, lg: 5 }} py={5} borderBottomWidth="1px" borderColor="whiteAlpha.300">
         <HStack spacing={3}>
           <Flex w="36px" h="36px" align="center" justify="center" bg="rbe.500" color="white" borderRadius="md"><Icon as={FiUsers} boxSize={5} /></Flex>
           <Box minW={0}>
@@ -46,16 +46,16 @@ export default function AgLayout({ title = 'Assemblée générale', subtitle = '
   );
 
   return (
-    <Flex minH="calc(100vh - 80px)" bg="gray.50" align="stretch">
+    <Flex minH="calc(100dvh - var(--urbex-header-height, 0px))" bg="gray.50" align="stretch">
       <Box display={{ base: 'none', lg: 'block' }} w="280px" flexShrink={0} bg="gray.900">
-        <Box position="sticky" top="80px" h="calc(100vh - 80px)">{navigation}</Box>
+        <Box position="sticky" top="var(--urbex-header-height, 0px)" h="calc(100dvh - var(--urbex-header-height, 0px))">{navigation}</Box>
       </Box>
       <Drawer isOpen={mobile.isOpen} placement="left" onClose={mobile.onClose} size="xs">
         <DrawerOverlay />
-        <DrawerContent bg="gray.900"><DrawerBody p={0}>{navigation}</DrawerBody></DrawerContent>
+        <DrawerContent bg="gray.900"><DrawerCloseButton color="white" /><DrawerBody p={0}>{navigation}</DrawerBody></DrawerContent>
       </Drawer>
       <Box flex={1} minW={0}>
-        <Flex position="sticky" top="80px" zIndex={10} minH="72px" px={{ base: 4, md: 6 }} bg="white" borderBottomWidth="1px" borderColor="gray.200" align="center" justify="space-between" gap={4}>
+        <Flex position="sticky" top="var(--urbex-header-height, 0px)" zIndex={10} minH="72px" px={{ base: 4, md: 6 }} py={2} wrap="wrap" bg="white" borderBottomWidth="1px" borderColor="gray.200" align="center" justify="space-between" gap={4}>
           <HStack minW={0} spacing={3}>
             <IconButton display={{ base: 'inline-flex', lg: 'none' }} icon={<FiMenu />} aria-label="Ouvrir la navigation" variant="outline" color="rbe.600" borderColor="rbe.300" onClick={mobile.onOpen} />
             <Box minW={0}>

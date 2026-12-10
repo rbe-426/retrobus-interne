@@ -1,25 +1,11 @@
-﻿import React, { useState, useMemo, useRef, useEffect } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
-  Box,
-  Button,
-  HStack,
-  VStack,
-  Heading,
-  Text,
-  Icon,
-  IconButton,
-  Flex,
-  useColorModeValue,
-  useMediaQuery,
-  Divider
+  Box, Button, VStack, Heading, Text, Icon, IconButton, Flex,
+  useColorModeValue, useDisclosure, Divider,
+  Drawer, DrawerOverlay, DrawerContent, DrawerCloseButton, DrawerHeader, DrawerBody,
 } from "@chakra-ui/react";
-import { FiMenu, FiX, FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { FiMenu, FiChevronLeft, FiChevronRight } from "react-icons/fi";
 
-/**
- * WorkspaceLayout - shared shell for MyRBE feature pages.
- * Provides a responsive sidebar identical to the Finance page styling
- * so all workspaces keep a consistent navigation experience.
- */
 const WorkspaceLayout = ({
   title,
   subtitle,
@@ -35,16 +21,8 @@ const WorkspaceLayout = ({
 }) => {
   const [activeSection, setActiveSection] = useState(defaultSectionId || sections[0]?.id);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [isMobile] = useMediaQuery("(max-width: 768px)");
+  const mobile = useDisclosure();
   const mainContentRef = useRef(null);
-
-  // Scroller vers le top quand la section change
-  useEffect(() => {
-    if (mainContentRef.current) {
-      mainContentRef.current.scrollTo({ top: 0, behavior: 'auto' });
-    }
-  }, [activeSection]);
-
   const bgSidebar = useColorModeValue("gray.50", "gray.900");
   const bgMain = useColorModeValue("white", "gray.800");
   const borderColor = useColorModeValue("gray.200", "gray.700");
@@ -58,173 +36,117 @@ const WorkspaceLayout = ({
     () => sections.find((section) => section.id === activeSection) || sections[0],
     [activeSection, sections]
   );
-
   const SectionRenderer = currentSection?.render;
 
-  const toggleSidebar = () => setSidebarOpen((prev) => !prev);
+  useEffect(() => {
+    mainContentRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeSection]);
+
+  const navigation = (
+    <VStack as="nav" aria-label={sidebarTitle} align="stretch" spacing={1} px={3} py={4}>
+      {sections.map((section) => {
+        const isActive = section.id === currentSection?.id;
+        return (
+          <Button
+            key={section.id}
+            leftIcon={section.icon ? <Icon as={section.icon} flexShrink={0} /> : undefined}
+            variant="ghost"
+            justifyContent="flex-start"
+            w="full"
+            h="auto"
+            minH="48px"
+            whiteSpace="normal"
+            textAlign="left"
+            bg={isActive ? activeBg : "transparent"}
+            borderLeft="3px solid"
+            borderColor={isActive ? activeBorder : "transparent"}
+            borderRadius={0}
+            px={4}
+            py={3}
+            fontSize="sm"
+            fontWeight={isActive ? "600" : "500"}
+            color={isActive ? activeBorder : "inherit"}
+            aria-current={isActive ? "page" : undefined}
+            _hover={{ bg: hoverBg, borderLeftColor: activeBorder }}
+            onClick={() => {
+              setActiveSection(section.id);
+              mobile.onClose();
+            }}
+          >
+            <Box minW={0}>
+              <Text>{section.label}</Text>
+              {section.description && <Text fontSize="xs" color={subtitleColor}>{section.description}</Text>}
+            </Box>
+          </Button>
+        );
+      })}
+    </VStack>
+  );
 
   return (
-    <HStack align="stretch" spacing={0} h="100vh" bg={bgMain}>
-      {!isMobile && (
-        <IconButton
-          icon={sidebarOpen ? <FiChevronLeft /> : <FiChevronRight />}
-          onClick={toggleSidebar}
-          position="fixed"
-          top="120px"
-          left={sidebarOpen ? "280px" : "0px"}
-          transform="translateX(-50%)"
-          size="sm"
-          bg="white"
-          color="blue.500"
-          borderRadius="full"
-          border="2px solid"
-          borderColor="blue.500"
-          boxShadow="md"
-          zIndex={30}
-          aria-label={sidebarOpen ? "Fermer le menu" : "Ouvrir le menu"}
-          transition="left 0.3s ease, transform 0.3s ease"
-          _hover={{
-            bg: "blue.50",
-            borderColor: "blue.600",
-            color: "blue.600",
-            boxShadow: "lg"
-          }}
-          _active={{
-            bg: "blue.100",
-            borderColor: "blue.700",
-            color: "blue.700"
-          }}
-        />
-      )}
-
-      {/* Sidebar */}
+    <Flex align="stretch" minW={0} bg={bgMain}>
       <Box
-        w={sidebarOpen && !isMobile ? "280px" : isMobile ? "100%" : "0"}
+        as="aside"
+        display={{ base: "none", lg: sidebarOpen ? "block" : "none" }}
+        w="280px"
+        flexShrink={0}
         bg={bgSidebar}
-        borderRight="1px"
+        borderRightWidth="1px"
         borderColor={borderColor}
-        overflowY="auto"
-        transition="width 0.3s ease"
-        display={isMobile && !sidebarOpen ? "none" : "block"}
-        position={isMobile ? "absolute" : "relative"}
-        h="100%"
-        zIndex={isMobile ? 20 : "auto"}
-        boxShadow={isMobile && sidebarOpen ? "lg" : "none"}
       >
-        <VStack align="stretch" spacing={0} h="full">
-          <Box p={6} borderBottom="1px" borderColor={borderColor}>
-            <HStack justify="space-between" mb={3}>
-              <HStack spacing={3}>
-                {sidebarTitleIcon && (
-                  <Icon as={sidebarTitleIcon} color="blue.500" boxSize={6} />
-                )}
-                <Box>
-                  <Heading size="md" color={headingColor}>{sidebarTitle}</Heading>
-                  <Text fontSize="sm" color={subtitleColor}>{sidebarSubtitle}</Text>
-                </Box>
-              </HStack>
-              {isMobile && (
-                <Button size="sm" variant="ghost" onClick={toggleSidebar}>
-                  <FiX />
-                </Button>
-              )}
-            </HStack>
-            {versionLabel && (
-              <Text fontSize="xs" color="gray.500">{versionLabel}</Text>
-            )}
+        <Box position="sticky" top="var(--urbex-header-height, 0px)" maxH="calc(100dvh - var(--urbex-header-height, 0px))" overflowY="auto">
+          <Box p={6} borderBottomWidth="1px" borderColor={borderColor}>
+            {sidebarTitleIcon && <Icon as={sidebarTitleIcon} color="blue.500" boxSize={6} mb={2} />}
+            <Heading size="md" color={headingColor}>{sidebarTitle}</Heading>
+            <Text fontSize="sm" color={subtitleColor}>{sidebarSubtitle}</Text>
+            {versionLabel && <Text fontSize="xs" color={subtitleColor} mt={3}>{versionLabel}</Text>}
           </Box>
-
-          <VStack align="stretch" spacing={1} px={3} py={4} flex={1}>
-            {sections.map((section) => {
-              const isActive = section.id === currentSection?.id;
-              const SectionIcon = section.icon;
-              return (
-                <Button
-                  key={section.id}
-                  leftIcon={SectionIcon ? <Icon as={SectionIcon} /> : undefined}
-                  variant="ghost"
-                  justifyContent="flex-start"
-                  w="full"
-                  bg={isActive ? activeBg : "transparent"}
-                  borderLeft="3px"
-                  borderColor={isActive ? activeBorder : "transparent"}
-                  borderRadius={0}
-                  px={4}
-                  py={6}
-                  fontSize="sm"
-                  fontWeight={isActive ? "600" : "500"}
-                  color={isActive ? activeBorder : "inherit"}
-                  _hover={{ bg: hoverBg, borderLeftColor: activeBorder }}
-                  onClick={() => {
-                    setActiveSection(section.id);
-                    if (isMobile) setSidebarOpen(false);
-                  }}
-                >
-                  <Flex direction="column" align="flex-start">
-                    <Text>{section.label}</Text>
-                    {section.description && (
-                      <Text fontSize="xs" color="gray.500">{section.description}</Text>
-                    )}
-                  </Flex>
-                </Button>
-              );
-            })}
-          </VStack>
-
-          <Box p={4} borderTop="1px" borderColor={borderColor} fontSize="xs" color="gray.500" textAlign="center">
+          {navigation}
+          <Box p={4} borderTopWidth="1px" borderColor={borderColor} fontSize="xs" color={subtitleColor}>
             {sidebarFooter || "MyRBE"}
           </Box>
-        </VStack>
-      </Box>
-
-      {/* Main content */}
-      <Box flex={1} overflowY="auto" position="relative" h="100%" ref={mainContentRef}>
-        {isMobile && !sidebarOpen && (
-          <Button
-            data-no-full-width
-            position="fixed"
-            top="72px"
-            left={4}
-            size="sm"
-            variant="solid"
-            colorScheme="blue"
-            zIndex={1201}
-            minW="44px"
-            w="44px"
-            h="44px"
-            borderRadius="md"
-            boxShadow="lg"
-            onClick={toggleSidebar}
-          >
-            <FiMenu />
-          </Button>
-        )}
-
-        <Box p={6} minH="full">
-          <Flex align={{ base: "flex-start", md: "center" }} justify="space-between" wrap="wrap" mb={6} gap={4}>
-            <Box>
-              <Heading size="lg" color={headingColor}>{title}</Heading>
-              {subtitle && <Text color={subtitleColor}>{subtitle}</Text>}
-            </Box>
-            {headerActions && (
-              <HStack spacing={3} flexWrap="wrap" justify="flex-end">
-                {Array.isArray(headerActions) ? headerActions : headerActions}
-              </HStack>
-            )}
-          </Flex>
-
-          <Divider mb={6} />
-
-          <Box>
-            {SectionRenderer ? SectionRenderer() : (
-              <Text color="gray.500">Aucune section disponible.</Text>
-            )}
-          </Box>
-
-          {footer && <Box mt={10}>{footer}</Box>}
         </Box>
       </Box>
-    </HStack>
+
+      <Drawer isOpen={mobile.isOpen} onClose={mobile.onClose} placement="left" size="sm">
+        <DrawerOverlay />
+        <DrawerContent bg={bgSidebar} maxW="min(90vw, 360px)">
+          <DrawerCloseButton />
+          <DrawerHeader pr={14}>{sidebarTitle}</DrawerHeader>
+          <DrawerBody p={0}>{navigation}</DrawerBody>
+        </DrawerContent>
+      </Drawer>
+
+      <Box flex={1} minW={0} ref={mainContentRef} p={{ base: 4, md: 6 }}>
+        <Flex gap={3} mb={4} align="center">
+          <Button display={{ base: "inline-flex", lg: "none" }} leftIcon={<FiMenu />} onClick={mobile.onOpen} aria-expanded={mobile.isOpen} variant="outline" colorScheme="blue">
+            Rubriques
+          </Button>
+          <IconButton
+            display={{ base: "none", lg: "inline-flex" }}
+            icon={sidebarOpen ? <FiChevronLeft /> : <FiChevronRight />}
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-label={sidebarOpen ? "Fermer le menu des rubriques" : "Ouvrir le menu des rubriques"}
+            variant="outline"
+            colorScheme="blue"
+          />
+          <Text minW={0} fontSize="sm" color={subtitleColor}>{currentSection?.label}</Text>
+        </Flex>
+
+        <Flex direction={{ base: "column", md: "row" }} align={{ base: "stretch", md: "center" }} justify="space-between" mb={6} gap={4}>
+          <Box minW={0}>
+            <Heading size={{ base: "md", md: "lg" }} color={headingColor}>{title}</Heading>
+            {subtitle && <Text color={subtitleColor}>{subtitle}</Text>}
+          </Box>
+          {headerActions && <Flex gap={3} wrap="wrap">{headerActions}</Flex>}
+        </Flex>
+        <Divider mb={6} />
+        <Box minW={0}>
+          {SectionRenderer ? SectionRenderer() : <Text color={subtitleColor}>Aucune section disponible.</Text>}
+        </Box>
+        {footer && <Box mt={10}>{footer}</Box>}
+      </Box>
+    </Flex>
   );
 };
 

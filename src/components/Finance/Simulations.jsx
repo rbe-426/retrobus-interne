@@ -335,7 +335,7 @@ const Simulations = () => {
                 <CardBody>
                   <VStack align="stretch" spacing={4}>
                     {/* Statistiques */}
-                    <Grid templateColumns="repeat(3, 1fr)" gap={3}>
+                    <Grid templateColumns={{ base: "1fr", sm: "repeat(3, minmax(0, 1fr))" }} gap={3}>
                       <Stat>
                         <StatLabel fontSize="xs">Revenus/mois</StatLabel>
                         <StatNumber color="green.600" fontSize="lg">
@@ -507,7 +507,7 @@ const Simulations = () => {
             </ModalHeader>
 
             <ModalBody>
-              <Grid templateColumns="1fr 1fr" gap={6}>
+              <Grid templateColumns={{ base: "1fr", md: "repeat(2, minmax(0, 1fr))" }} gap={6}>
                 {/* Recettes */}
                 <VStack align="stretch" spacing={4}>
                   <Card>
@@ -519,10 +519,12 @@ const Simulations = () => {
                     <CardBody>
                       <VStack spacing={3}>
                         {/* Ajout recette */}
-                        <HStack width="100%">
+                        <HStack width="100%" flexWrap="wrap">
                           <Input
                             size="sm"
                             placeholder="Description"
+                            flexBasis={{ base: "100%", md: 0 }}
+                            flexGrow={1}
                             value={newIncomeItem.description}
                             onChange={(e) =>
                               setNewIncomeItem(prev => ({
@@ -533,7 +535,7 @@ const Simulations = () => {
                           />
                           <NumberInput
                             size="sm"
-                            width="100px"
+                            width={{ base: "100%", sm: "100px" }}
                             value={newIncomeItem.amount}
                             onChange={(v) =>
                               setNewIncomeItem(prev => ({
@@ -546,7 +548,7 @@ const Simulations = () => {
                           </NumberInput>
                           <Select
                             size="sm"
-                            width="120px"
+                            width={{ base: "100%", sm: "120px" }}
                             value={newIncomeItem.frequency}
                             onChange={(e) =>
                               setNewIncomeItem(prev => ({
@@ -628,10 +630,12 @@ const Simulations = () => {
                     <CardBody>
                       <VStack spacing={3}>
                         {/* Ajout dépense */}
-                        <HStack width="100%">
+                        <HStack width="100%" flexWrap="wrap">
                           <Input
                             size="sm"
                             placeholder="Description"
+                            flexBasis={{ base: "100%", md: 0 }}
+                            flexGrow={1}
                             value={newExpenseItem.description}
                             onChange={(e) =>
                               setNewExpenseItem(prev => ({
@@ -642,7 +646,7 @@ const Simulations = () => {
                           />
                           <NumberInput
                             size="sm"
-                            width="100px"
+                            width={{ base: "100%", sm: "100px" }}
                             value={newExpenseItem.amount}
                             onChange={(v) =>
                               setNewExpenseItem(prev => ({
@@ -655,7 +659,7 @@ const Simulations = () => {
                           </NumberInput>
                           <Select
                             size="sm"
-                            width="120px"
+                            width={{ base: "100%", sm: "120px" }}
                             value={newExpenseItem.frequency}
                             onChange={(e) =>
                               setNewExpenseItem(prev => ({

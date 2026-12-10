@@ -104,7 +104,7 @@ const FinanceDashboard = () => {
           <Heading size="md">Mois actuel</Heading>
         </CardHeader>
         <CardBody>
-          <Grid templateColumns="repeat(3, 1fr)" gap={6}>
+          <Grid templateColumns={{ base: "1fr", md: "repeat(3, minmax(0, 1fr))" }} gap={6}>
             <GridItem>
               <VStack align="start" spacing={2}>
                 <Text fontSize="sm" color="gray.500">Balance mensuelle</Text>

@@ -11,7 +11,7 @@ import {
   useColorModeValue,
   Icon,
   Image,
-  useMediaQuery
+  useBreakpointValue
 } from '@chakra-ui/react';
 import { Link as RouterLink } from 'react-router-dom';
 import { FiMail, FiPhone, FiMapPin, FiExternalLink } from 'react-icons/fi';
@@ -27,7 +27,7 @@ export default function Footer({ flush = false }) {
   const currentYear = new Date().getFullYear();
   
   // Détection mobile
-  const [isMobile] = useMediaQuery("(max-width: 768px)");
+  const isMobile = useBreakpointValue({ base: true, xl: false }, { ssr: false });
 
   const LinkItem = ({ icon, label, href, external = false }) => (
     <HStack 
@@ -118,7 +118,7 @@ export default function Footer({ flush = false }) {
         )}
 
         {/* Layout moderne */}
-        <Box mb={isMobile ? 6 : 4} px={{ base: 0, lg: '300px' }}>
+        <Box mb={isMobile ? 6 : 4} px={{ base: 0, xl: '200px' }}>
             <SimpleGrid columns={{ base: 1, sm: 2, lg: 3 }} spacing={isMobile ? 6 : 12} mb={isMobile ? 4 : 0}>
               {/* À propos */}
               <VStack align="start" spacing={isMobile ? 3 : 3}>

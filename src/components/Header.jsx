@@ -5,7 +5,7 @@ import {
   ModalBody, ModalFooter, Textarea, Switch, FormControl, FormLabel, Button,
   useDisclosure, useToast, HStack, Badge, VStack, Stack, Select,
   Tooltip, VisuallyHidden, Drawer, DrawerOverlay, DrawerContent, DrawerCloseButton,
-  DrawerHeader, DrawerBody, Divider, useMediaQuery
+  DrawerHeader, DrawerBody, Divider, useBreakpointValue
 
 } from "@chakra-ui/react";
 import { FiMail } from "react-icons/fi";
@@ -116,9 +116,7 @@ export default function Header() {
   // Hook pour les emails non lus
   const { unreadCount: mailUnreadCount } = useUnreadMailCount(60000); // Refresh toutes les 60s (optimisé)
   
-  // Mobile detection using Chakra UI useMediaQuery hook (more reliable)
-  const [isLessThan768] = useMediaQuery("(max-width: 768px)");
-  const isMobile = isLessThan768 === true;
+  const isMobile = useBreakpointValue({ base: true, lg: false }, { ssr: false });
 
   const [flashes, setFlashes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -303,19 +301,18 @@ export default function Header() {
         alignItems="center"
         justifyContent="space-between"
         position="relative"
-        h={isMobile ? "50px" : "107px"}
-        px={isMobile ? 1 : 5}
+        h="var(--urbex-header-height)"
+        px={isMobile ? 4 : 5}
         gap={2}
       >
         {/* Logo à gauche - fixe */}
         <Image
           src={BRAND_LOGO_SRC}
           alt="URBEX - RétroBus Essonne"
-          height={isMobile ? "25px" : "128px"}
-          maxW={isMobile ? "60px" : undefined}
-          ml={isMobile ? -2 : 0}
-          w="auto"
-          objectFit="contain"
+          height={isMobile ? "56px" : "128px"}
+          maxW={isMobile ? "calc(100% - 64px)" : undefined}
+          w={isMobile ? "240px" : "auto"}
+          objectFit={isMobile ? "cover" : "contain"}
           flexShrink={0}
           display="block"
           cursor="pointer"
@@ -324,7 +321,7 @@ export default function Header() {
 
         {/* Navigation - cachée sur mobile */}
         {!isMobile && (
-          <HStack spacing={10} flex={1} justify="center">
+          <HStack spacing={{ lg: 3, xl: 10 }} flex={1} justify="center">
             <Text 
               fontSize="lg" 
               color="white"
@@ -473,7 +470,7 @@ export default function Header() {
             <NotificationCenter />
 
             {/* Bonjour [Prénom] */}
-            <Text fontSize="sm" color="gray.300" fontWeight="500">
+            <Text display={{ base: 'none', xl: 'block' }} fontSize="sm" color="gray.300" fontWeight="500">
               Bonjour, {prenom || 'Utilisateur'}
             </Text>
 
@@ -511,12 +508,12 @@ export default function Header() {
         isOpen={navDrawer.isOpen} 
         onClose={navDrawer.onClose} 
         placement="right"
-        size="full"
+        size="sm"
       >
         <DrawerOverlay backdropFilter="blur(4px)" />
-        <DrawerContent maxW="82vw" bg="gray.50" boxShadow="-8px 0 24px rgba(0,0,0,0.18)">
+        <DrawerContent maxW="min(90vw, 360px)" bg="gray.50" boxShadow="-8px 0 24px rgba(0,0,0,0.18)">
           <DrawerCloseButton size="lg" mr={3} mt={2} color="white" _hover={{ bg: "whiteAlpha.300" }} />
-          <DrawerHeader bg="rbe.500" color="white" py={5}>
+          <DrawerHeader bg="rbe.500" color="white" py={5} pr={16}>
             <Text fontWeight="bold" fontSize="lg" color="white">👋 Bonjour {prenom || 'Utilisateur'}</Text>
           </DrawerHeader>
           <DrawerBody p={0} bg="white">

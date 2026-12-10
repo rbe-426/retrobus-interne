@@ -825,7 +825,7 @@ const FinanceScheduledOps = () => {
                   <Text fontSize="sm" fontWeight="bold" mb={2}>
                     {selectedOperationForDetails.description}
                   </Text>
-                  <SimpleGrid columns={2} spacing={3}>
+                  <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={3}>
                     <Box>
                       <Text fontSize="xs" color="gray.600">Type</Text>
                       <Badge colorScheme="blue" mt={1}>{selectedOperationForDetails.type}</Badge>
@@ -839,7 +839,7 @@ const FinanceScheduledOps = () => {
                   </SimpleGrid>
                 </Box>
 
-                <SimpleGrid columns={2} spacing={4}>
+                <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
                   <Box>
                     <Text fontSize="xs" color="gray.600" fontWeight="bold">Montant</Text>
                     <Text fontSize="lg" fontWeight="bold" color="red.600">
@@ -870,7 +870,7 @@ const FinanceScheduledOps = () => {
 
                 {selectedOperationForDetails.remainingTotalAmount !== undefined && (
                   <Box p={3} bg="green.50" borderRadius="md">
-                    <SimpleGrid columns={2} spacing={3}>
+                    <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={3}>
                       <Box>
                         <Text fontSize="xs" color="gray.600">Montant restant</Text>
                         <Text fontSize="sm" fontWeight="bold" color="green.600" mt={1}>

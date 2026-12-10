@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Badge, Box, Button, Card, CardBody, Divider, Drawer, DrawerBody,
-  DrawerContent, DrawerOverlay, Flex, Heading, HStack, Icon, IconButton,
+  DrawerContent, DrawerCloseButton, DrawerOverlay, Flex, Heading, HStack, Icon, IconButton,
   SimpleGrid, Spinner, Text, VStack, useDisclosure,
 } from '@chakra-ui/react';
 import {
@@ -115,9 +115,9 @@ export default function Bot920Management() {
     <Box px={5} py={4} borderTopWidth="1px" borderColor="whiteAlpha.300"><Text fontSize="xs" color="whiteAlpha.600">RétroBus Essonne</Text></Box>
   </VStack>;
 
-  return <Flex minH="calc(100vh - 80px)" bg="gray.50" align="stretch">
-    <Box display={{ base: 'none', lg: 'block' }} w="280px" flexShrink={0} bg="gray.900" position="sticky" top={0} h="calc(100vh - 80px)">{navigation}</Box>
-    <Drawer isOpen={mobileNavigation.isOpen} placement="left" onClose={mobileNavigation.onClose} size="xs"><DrawerOverlay /><DrawerContent bg="gray.900"><DrawerBody p={0}>{navigation}</DrawerBody></DrawerContent></Drawer>
-    <Box flex={1} minW={0}><Flex minH="72px" px={{ base: 4, md: 6 }} bg="white" borderBottomWidth="1px" borderColor="gray.200" align="center" justify="space-between" gap={4}><HStack minW={0} spacing={3}><IconButton display={{ base: 'inline-flex', lg: 'none' }} icon={<FiMenu />} aria-label="Ouvrir la navigation du bot" variant="outline" color="rbe.600" borderColor="rbe.300" onClick={mobileNavigation.onOpen} /><Box minW={0}><Text fontSize="xs" fontWeight="700" color="rbe.600" textTransform="uppercase">920 Le Bot !</Text><Heading size="md" noOfLines={1}>{activeItem?.label}</Heading></Box></HStack><Badge colorScheme="gray" variant="subtle" flexShrink={0}>Données live non connectées</Badge></Flex><Box p={{ base: 4, md: 6 }} maxW="1440px">{activeSection === 'overview' ? <Overview /> : activeSection === 'moderation' ? <Bot920ModerationCenter /> : activeSection === 'automod' ? <Bot920AutoModCenter /> : activeSection === 'logs' ? <Bot920LogsCenter /> : activeSection === 'jeremonte' ? <Bot920FeedbackCenter /> : <PendingModule sectionId={activeSection} />}</Box></Box>
+  return <Flex minH="calc(100dvh - var(--urbex-header-height, 0px))" bg="gray.50" align="stretch">
+    <Box display={{ base: 'none', lg: 'block' }} w="280px" flexShrink={0} bg="gray.900" position="sticky" top="var(--urbex-header-height, 0px)" h="calc(100dvh - var(--urbex-header-height, 0px))">{navigation}</Box>
+    <Drawer isOpen={mobileNavigation.isOpen} placement="left" onClose={mobileNavigation.onClose} size="xs"><DrawerOverlay /><DrawerContent bg="gray.900"><DrawerCloseButton color="white" /><DrawerBody p={0}>{navigation}</DrawerBody></DrawerContent></Drawer>
+    <Box flex={1} minW={0}><Flex minH="72px" px={{ base: 4, md: 6 }} py={2} wrap="wrap" bg="white" borderBottomWidth="1px" borderColor="gray.200" align="center" justify="space-between" gap={4}><HStack minW={0} spacing={3}><IconButton display={{ base: 'inline-flex', lg: 'none' }} icon={<FiMenu />} aria-label="Ouvrir la navigation du bot" variant="outline" color="rbe.600" borderColor="rbe.300" onClick={mobileNavigation.onOpen} /><Box minW={0}><Text fontSize="xs" fontWeight="700" color="rbe.600" textTransform="uppercase">920 Le Bot !</Text><Heading size="md" noOfLines={1}>{activeItem?.label}</Heading></Box></HStack><Badge colorScheme="gray" variant="subtle" flexShrink={0}>Données live non connectées</Badge></Flex><Box p={{ base: 4, md: 6 }} maxW="1440px">{activeSection === 'overview' ? <Overview /> : activeSection === 'moderation' ? <Bot920ModerationCenter /> : activeSection === 'automod' ? <Bot920AutoModCenter /> : activeSection === 'logs' ? <Bot920LogsCenter /> : activeSection === 'jeremonte' ? <Bot920FeedbackCenter /> : <PendingModule sectionId={activeSection} />}</Box></Box>
   </Flex>;
 }

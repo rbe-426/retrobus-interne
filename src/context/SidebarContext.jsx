@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
-import { useMediaQuery } from '@chakra-ui/react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { useBreakpointValue } from '@chakra-ui/react';
+import { useLocation } from 'react-router-dom';
 
 /**
  * Context pour gérer l'état de la sidebar globalement
@@ -16,14 +17,18 @@ export const useSidebar = () => {
 };
 
 export const SidebarProvider = ({ children }) => {
-  // Breakpoint ajusté pour tablettes : < 900px = mobile, >= 900px = desktop
-  // Surface Pro (1368px logical) sera en mode desktop avec sidebar fixe
-  const [isLessThan900] = useMediaQuery('(max-width: 899px)');
-  const isMobile = isLessThan900 === true;
+  const isMobile = useBreakpointValue({ base: true, lg: false }, { ssr: false });
+  const { pathname } = useLocation();
   
   // Sur desktop/tablette, la sidebar est toujours ouverte par défaut
   // Sur mobile, elle est fermée par défaut
   const [isOpen, setIsOpen] = useState(!isMobile);
+  useEffect(() => {
+    setIsOpen(!isMobile);
+  }, [isMobile]);
+  useEffect(() => {
+    if (isMobile) setIsOpen(false);
+  }, [isMobile, pathname]);
   
   const toggle = useCallback(() => {
     setIsOpen(prev => !prev);

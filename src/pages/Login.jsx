@@ -54,7 +54,8 @@ export default function Login() {
 
   return (
     <Flex
-      minH="100vh"
+      minH="100dvh"
+      py={{ base: 6, md: 10 }}
       bgImage="url('/images/login/interne_screen_login.png')"
       bgSize="cover"
       bgPosition="0px"
@@ -69,7 +70,7 @@ export default function Login() {
         spacing={5}
         bg="whiteAlpha.600"
         backdropFilter="blur(20px) saturate(180%)"
-        p={10}
+        p={{ base: 5, sm: 10 }}
         pt={24}
         borderRadius="3xl"
         shadow="2xl"
@@ -118,6 +119,7 @@ export default function Login() {
           borderRadius="2xl"
           fontSize="md"
           px={5}
+          pr={14}
           py={7}
           _placeholder={{ color: 'gray.500' }}
           _hover={{ borderColor: 'gray.400', bg: 'whiteAlpha.700' }}

@@ -192,9 +192,9 @@ export default function App() {
   return (
     <ErrorBoundary>
       <SidebarProvider>
-        <Box display="flex" flexDirection="column" minH="100vh">
+        <Box display="flex" flexDirection="column" minH="100dvh" sx={{ '--urbex-header-height': showHeader ? { base: '64px', lg: '107px' } : '0px' }}>
           {showHeader && <Header />}
-          <Box flex="1">
+          <Box as="main" className="urbex-main" flex="1" minW={0}>
             <Suspense fallback={<PageLoader />}>
               <MyRBEPermissionGate>
               <Routes>

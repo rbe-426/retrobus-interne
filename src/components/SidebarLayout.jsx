@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Box,
-  VStack,
   HStack,
   Drawer,
   DrawerOverlay,
@@ -9,7 +8,7 @@ import {
   DrawerCloseButton,
   IconButton,
   useColorModeValue,
-  Portal
+  Button
 } from '@chakra-ui/react';
 import { FiChevronRight, FiChevronLeft, FiMenu } from 'react-icons/fi';
 import { useSidebar } from '../context/SidebarContext';
@@ -51,34 +50,27 @@ export default function SidebarLayout({
   // Sur mobile : Drawer overlay
   if (isMobile) {
     return (
-      <Box position="relative" w="100%" h="calc(100vh - 60px)">
-        {/* Bouton hamburger flottant en haut à gauche */}
+      <Box position="relative" w="100%" minW={0} bg={contentBg}>
         {showToggleButton && (
-          <IconButton
-            data-no-full-width
-            icon={<FiMenu />}
+          <Button
+            leftIcon={<FiMenu />}
             onClick={toggle}
-            position="fixed"
-            top="72px"
-            left={4}
-            size="lg"
+            m={4}
+            size="md"
             variant="solid"
             colorScheme="rbe"
             borderRadius="md"
             boxShadow="lg"
-            zIndex={1201}
-            aria-label="Ouvrir le menu"
-          />
+            aria-expanded={isOpen}
+          >Menu de la rubrique</Button>
         )}
         
         {/* Contenu principal */}
         <Box 
           w="100%" 
-          h="100%" 
-          overflowY="auto"
+          minW={0}
           bg={contentBg}
           p={4}
-          pt={16}
         >
           {children}
         </Box>
@@ -104,7 +96,7 @@ export default function SidebarLayout({
   
   // Sur desktop : Layout classique avec sidebar fixe
   return (
-    <HStack align="stretch" spacing={0} h="calc(100vh - 80px)" w="100%">
+    <HStack align="stretch" spacing={0} h="calc(100dvh - var(--urbex-header-height, 0px))" w="100%" minW={0}>
       {/* Bouton toggle desktop sur le bord de la sidebar */}
       {showToggleButton && (
         <IconButton
@@ -127,6 +119,7 @@ export default function SidebarLayout({
       {/* Sidebar */}
       <Box
         w={isOpen ? sidebarWidth : "0px"}
+        flexShrink={0}
         h="100%"
         bg="gray.900"
         overflowX="hidden"
@@ -138,7 +131,8 @@ export default function SidebarLayout({
       
       {/* Contenu principal */}
       <Box 
-        flex={1} 
+        flex={1}
+        minW={0}
         h="100%" 
         overflowY="auto"
         bg={contentBg}

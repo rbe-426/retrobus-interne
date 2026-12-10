@@ -31,9 +31,10 @@ const PageLayout = ({
     bgGradient || "linear(to-r, rbe.600, rbe.800)",
     "linear(to-r, rbe.700, rbe.900)"
   );
+  const breadcrumbColor = useColorModeValue("gray.600", "gray.300");
 
   return (
-    <Box minH="100vh" fontFamily="Montserrat, system-ui, sans-serif">
+    <Box minW={0} fontFamily="Montserrat, system-ui, sans-serif">
       {/* Header */}
       {headerVariant === 'full' ? (
         <Box
@@ -78,7 +79,7 @@ const PageLayout = ({
               <VStack spacing={2} textAlign="center">
                 <Heading 
                   as="h1" 
-                  size={titleSize}
+                  size={{ base: 'lg', md: titleSize }}
                   fontWeight={titleWeight}
                   letterSpacing="-0.025em"
                   textShadow="0 2px 4px rgba(0,0,0,0.1)"
@@ -98,7 +99,7 @@ const PageLayout = ({
                 )}
 
                 {headerActions && (
-                  <Box pt={4}>
+                  <Box pt={4} w="full" sx={{ '& > .chakra-stack': { flexWrap: 'wrap', justifyContent: 'center' } }}>
                     {headerActions}
                   </Box>
                 )}
@@ -112,7 +113,7 @@ const PageLayout = ({
           {breadcrumbs.length > 0 && (
             <Breadcrumb 
               separator={<FiChevronRight />}
-              color={useColorModeValue("gray.600", "gray.300")}
+              color={breadcrumbColor}
               fontSize="sm"
               mb={4}
             >
@@ -135,7 +136,7 @@ const PageLayout = ({
             textAlign="center"
             boxShadow="lg"
           >
-            <Heading as="h1" size={titleSize} fontWeight={titleWeight} letterSpacing="-0.02em">
+            <Heading as="h1" size={{ base: 'lg', md: titleSize }} fontWeight={titleWeight} letterSpacing="-0.02em">
               {title}
             </Heading>
             {subtitle && (
@@ -144,7 +145,7 @@ const PageLayout = ({
               </Text>
             )}
             {headerActions && (
-              <Box pt={4}>
+              <Box pt={4} w="full" sx={{ '& > .chakra-stack': { flexWrap: 'wrap', justifyContent: 'center' } }}>
                 {headerActions}
               </Box>
             )}
