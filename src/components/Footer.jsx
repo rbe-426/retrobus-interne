@@ -254,7 +254,7 @@ export default function Footer({ flush = false }) {
               <Link as={RouterLink} to="/mentions-legales" _hover={{ color: hoverColor }} minH={isMobile ? "44px" : "auto"} display="flex" alignItems="center">
                 Mentions légales
               </Link>
-              <Link href="/politique-confidentialite.html" _hover={{ color: hoverColor }} minH={isMobile ? "44px" : "auto"} display="flex" alignItems="center">
+              <Link as={RouterLink} to="/rgpd" _hover={{ color: hoverColor }} minH={isMobile ? "44px" : "auto"} display="flex" alignItems="center">
                 Politique de confidentialité
               </Link>
               <Link href="/dashboard/support" _hover={{ color: hoverColor }} minH={isMobile ? "44px" : "auto"} display="flex" alignItems="center">

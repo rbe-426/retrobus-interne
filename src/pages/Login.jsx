@@ -191,7 +191,7 @@ export default function Login() {
         >
           Se connecter
         </Button>
-        <Link href="/politique-confidentialite.html" fontSize="sm" color="gray.700" textAlign="center" textDecoration="underline" py={2}>
+        <Link href="/rgpd" fontSize="sm" color="gray.700" textAlign="center" textDecoration="underline" py={2}>
           Politique de confidentialité
         </Link>
         <Link href="https://association-rbe.fr" display="inline-flex" alignItems="center" gap={2} mt={2} fontSize="sm" color="gray.600" _hover={{ color: 'rbe.500', textDecoration: 'underline' }}>
