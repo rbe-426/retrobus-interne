@@ -36,6 +36,8 @@ import {
 } from '../../lib/quoteTemplate.js';
 import RouteMap from './RouteMap.jsx';
 import ArticleCatalogManager, { fetchArticles, saveArticle } from './ArticleCatalogManager.jsx';
+import FuelGauge from '../vehicle/FuelGauge.jsx';
+import { getVehicleFuelLevel, planFuel } from '../../lib/fuelPlanning.js';
 
 const KM_RATE_DEFAULT = 1.2; // tarif de location au km, modifiable
 const newId = () => `l-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -51,6 +53,7 @@ const emptyPricing = () => ({
   trip: {
     addresses: ['', ''], roundTrip: false, kmRate: KM_RATE_DEFAULT,
     extraPerKm: 0, fuelPrice: 2.41, tankCapacity: 0, consumption: 0,
+    startingFuelPercent: null, fuelRecordedAt: null, fuelMileage: null,
     points: [], geometry: [], distanceKm: null, durationMin: null, source: null
   },
   lines: [],
@@ -117,6 +120,7 @@ export default function DevisWizard({
   const [saving, setSaving] = useState(false);
 
   const [vehicles, setVehicles] = useState([]);
+  const [vehiclesError, setVehiclesError] = useState('');
   const [templates, setTemplates] = useState([DEFAULT_TEMPLATE]);
   const [clients, setClients] = useState([]);
   const [articles, setArticles] = useState([]);
@@ -232,10 +236,16 @@ export default function DevisWizard({
         setClients(Array.isArray(data) ? data.filter(c => c.status !== 'INACTIVE') : []);
       } catch { setClients([]); }
       try {
+        setVehiclesError('');
         const res = await fetchWithCSRF('/api/vehicles');
-        const data = res.ok ? await res.json() : [];
-        setVehicles(Array.isArray(data) ? data : []);
-      } catch { setVehicles([]); }
+        if (!res.ok) throw new Error('Impossible de charger les véhicules et leurs relevés de gasoil.');
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error('Format de la liste des véhicules invalide.');
+        setVehicles(data);
+      } catch (error) {
+        setVehicles([]);
+        setVehiclesError(error.message);
+      }
       try {
         const res = await fetchWithCSRF('/api/quote-templates');
         const data = res.ok ? await res.json() : [];
@@ -254,6 +264,14 @@ export default function DevisWizard({
   const setF = (field) => (e) => setForm(f => ({ ...f, [field]: e.target.value }));
   const setVehicle = (patch) => setPricing(p => ({ ...p, vehicle: { ...p.vehicle, ...patch } }));
   const setTrip = (patch) => setPricing(p => ({ ...p, trip: { ...p.trip, ...patch } }));
+  const setRoute = patch => setTrip({
+    ...patch, distanceKm: null, durationMin: null, geometry: [], points: [], source: null
+  });
+  const applyVehicleReading = v => setTrip({
+    startingFuelPercent: getVehicleFuelLevel(v),
+    fuelRecordedAt: v?.fuelRecordedAt ?? null,
+    fuelMileage: v?.fuelMileage ?? null
+  });
 
   // === PRÉPA TARIFAIRE : véhicule ===
   const handleVehicleChange = (e) => {
@@ -262,6 +280,7 @@ export default function DevisWizard({
       vehicleId: v ? v.id : null,
       label: v ? [v.parc, [v.marque, v.modele].filter(Boolean).join(' '), v.immat].filter(Boolean).join(' – ') : ''
     });
+    applyVehicleReading(v);
   };
 
   const handleDates = (field, value) => {
@@ -272,13 +291,13 @@ export default function DevisWizard({
 
   // === PRÉPA TARIFAIRE : trajet ===
   const updateAddress = (i, value) =>
-    setTrip({ addresses: pricing.trip.addresses.map((a, idx) => (idx === i ? value : a)) });
+    setRoute({ addresses: pricing.trip.addresses.map((a, idx) => (idx === i ? value : a)) });
   const addStop = () => {
     const a = [...pricing.trip.addresses];
     a.splice(a.length - 1, 0, ''); // insère un arrêt avant l'arrivée
-    setTrip({ addresses: a });
+    setRoute({ addresses: a });
   };
-  const removeStop = (i) => setTrip({ addresses: pricing.trip.addresses.filter((_, idx) => idx !== i) });
+  const removeStop = (i) => setRoute({ addresses: pricing.trip.addresses.filter((_, idx) => idx !== i) });
 
   // Import d'une liste d'arrêts CSV (export du Planning) : les coordonnées GPS sont mémorisées, pas de géocodage.
   const importStopsFile = async (e, reverse = false) => {
@@ -301,7 +320,7 @@ export default function DevisWizard({
         known[s.label] = { lat: s.lat, lng: s.lng };
         rememberPlace(s.label, s);
       });
-      setTrip({ addresses: stops.map((s) => s.label), known, distanceKm: null, durationMin: null });
+      setRoute({ addresses: stops.map((s) => s.label), known });
       toast({ status: 'success', title: `${stops.length} arrêt(s) importé(s)`, description: 'Cliquez sur « Calculer le trajet ».' });
     } catch (err) {
       toast({ status: 'error', title: 'Import impossible', description: err.message });
@@ -538,12 +557,16 @@ export default function DevisWizard({
 
   const { vehicle, trip } = pricing;
   const fuel = fuelStats(trip);
+  const fuelPlan = planFuel(trip);
+  const selectedVehicle = vehicles.find(v => String(v.id) === String(vehicle.vehicleId));
+  const litersToBuy = value => (Math.ceil(value * 10) / 10).toFixed(1);
 
   const renderStepPrep = () => (
     <VStack spacing={5} align="stretch">
       <Card variant="outline" bg={cardBg}>
         <CardBody>
           <HStack mb={3}><FiTruck /><Heading size="sm">Profil véhicule</Heading></HStack>
+          {vehiclesError && <Alert status="error" mb={3}><AlertIcon />{vehiclesError}</Alert>}
           <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
             <FormControl gridColumn={{ md: 'span 2' }}>
               <FormLabel>Véhicule</FormLabel>
@@ -578,7 +601,7 @@ export default function DevisWizard({
       </Card>
 
       <Card variant="outline" bg={cardBg}>
-        <CardBody>
+        <CardBody as="fieldset" disabled={routeLoading}>
           <HStack mb={3}><FiMapPin /><Heading size="sm">Trajet & points d'arrêt</Heading></HStack>
           <VStack align="stretch" spacing={2}>
             {trip.addresses.map((addr, i) => {
@@ -604,7 +627,7 @@ export default function DevisWizard({
                 Importer en sens inverse
                 <input type="file" accept=".csv,.txt" hidden onChange={(e) => importStopsFile(e, true)} />
               </Button>
-              <Checkbox isChecked={trip.roundTrip} onChange={(e) => setTrip({ roundTrip: e.target.checked })}>Retour au point de départ</Checkbox>
+              <Checkbox isChecked={trip.roundTrip} onChange={(e) => setRoute({ roundTrip: e.target.checked })}>Retour au point de départ</Checkbox>
               <HStack>
                 <Text fontSize="sm">Tarif au km (€)</Text>
                 <NumberInput size="sm" w="90px" min={0} step={0.1} isDisabled={fuel.locked}
@@ -644,6 +667,65 @@ export default function DevisWizard({
                   <NumberInput size="sm" min={0} step={0.05} value={trip.extraPerKm} onChange={(_, v) => setTrip({ extraPerKm: Number.isNaN(v) ? 0 : v })}><NumberInputField /></NumberInput>
                 </FormControl>
               </SimpleGrid>
+              {vehicle.vehicleId != null && (
+                <VStack align="stretch" spacing={3} mt={4}>
+                  <Heading size="xs">Prévision gasoil — réserve minimale au dépôt : 1/4</Heading>
+                  <Text fontSize="xs" color="gray.600">
+                    Capacité et consommation à vérifier pour ce véhicule. Inclure tous les kilomètres, y compris le retour au dépôt.
+                    Cette simulation reste interne au devis et ne modifie pas le relevé du véhicule.
+                  </Text>
+                  <FuelGauge value={trip.startingFuelPercent} onChange={value => setTrip({
+                    startingFuelPercent: value, fuelRecordedAt: null, fuelMileage: null
+                  })} />
+                  <HStack wrap="wrap">
+                    <Button size="xs" variant="outline" isDisabled={!selectedVehicle}
+                      onClick={() => applyVehicleReading(selectedVehicle)}>
+                      Reprendre le relevé du véhicule
+                    </Button>
+                    <Text fontSize="xs" color="gray.600">
+                      {trip.fuelRecordedAt
+                        ? `Relevé du ${new Date(trip.fuelRecordedAt).toLocaleDateString('fr-FR')}${trip.fuelMileage != null ? ` à ${trip.fuelMileage} km` : ''} — à vérifier avant le départ.`
+                        : 'Niveau estimé ou relevé non daté : à confirmer avant le départ.'}
+                    </Text>
+                  </HStack>
+                  {!fuelPlan ? (
+                    <Alert status="info" fontSize="sm">
+                      <AlertIcon />Renseignez le niveau, la capacité du réservoir et la consommation, puis calculez le trajet complet.
+                    </Alert>
+                  ) : (
+                    <>
+                      <SimpleGrid columns={{ base: 1, md: 2 }} spacing={2} fontSize="sm">
+                        <Text>Disponible : <strong>{fuelPlan.availableLiters.toFixed(1)} L / {Number(trip.tankCapacity)} L</strong></Text>
+                        <Text>Consommation du trajet : <strong>{fuelPlan.consumedLiters.toFixed(1)} L</strong></Text>
+                        <Text>Réserve au retour : <strong>{fuelPlan.reserveLiters.toFixed(1)} L (25 %)</strong></Text>
+                        <Text>Distance possible sans entamer la réserve : <strong>{Math.floor(fuelPlan.safeRangeKm)} km</strong></Text>
+                      </SimpleGrid>
+                      <Alert status={fuelPlan.sufficient ? 'success' : 'warning'} fontSize="sm">
+                        <AlertIcon />
+                        <Box>
+                          {fuelPlan.remainingLiters >= 0
+                            ? <Text>Sans ajout, reste estimé : <strong>{fuelPlan.remainingLiters.toFixed(1)} L ({fuelPlan.remainingPercent.toFixed(1)} %)</strong>.</Text>
+                            : <Text>Sans ravitaillement, le carburant ne suffit pas pour terminer le trajet.</Text>}
+                          {fuelPlan.sufficient
+                            ? <Text>Carburant suffisant pour conserver au moins 1/4 au retour.</Text>
+                            : <Text>Ajouter au minimum <strong>{litersToBuy(fuelPlan.litersToAdd)} L</strong> au total pour revenir avec au moins 1/4.</Text>}
+                          {fuelPlan.enRouteLiters > 0 && (
+                            <Text fontWeight="bold">
+                              Un plein au départ ne suffit pas : ajouter {litersToBuy(fuelPlan.beforeDepartureLiters)} L avant le départ
+                              {' '}et prévoir au moins {litersToBuy(fuelPlan.enRouteLiters)} L en route, en un ou plusieurs arrêts selon la capacité.
+                            </Text>
+                          )}
+                        </Box>
+                      </Alert>
+                      {trip.source === 'ligne droite' && (
+                        <Alert status="warning" fontSize="sm"><AlertIcon />
+                          Distance à vol d’oiseau : ce résultat ne permet pas de confirmer l’autonomie réelle. Vérifiez la distance routière.
+                        </Alert>
+                      )}
+                    </>
+                  )}
+                </VStack>
+              )}
               {fuel.costPerKm > 0 && (
                 <VStack align="stretch" spacing={0} mt={3} fontSize="sm">
                   <Text>Coût carburant : <strong>{formatEUR(fuel.costPerKm)}</strong> / km + majoration {formatEUR(num(trip.extraPerKm))} → tarif au km retenu : <strong>{formatEUR(fuel.kmRate)}</strong> (verrouillé)</Text>

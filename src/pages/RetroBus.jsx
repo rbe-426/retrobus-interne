@@ -3,7 +3,7 @@ import {
   Box, Heading, Text, SimpleGrid, Stat, StatLabel, StatNumber, Card, CardBody,
   Tabs, TabList, TabPanels, Tab, TabPanel, useToast, Spinner, HStack, VStack,
   Badge, Tag, TagLabel, TagLeftIcon, Button, Divider, Table, Thead, Tbody, Tr, Th, Td,
-  Icon, Alert, AlertIcon, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, Slider, SliderTrack, SliderFilledTrack, SliderThumb, FormLabel,
+  Icon, Alert, AlertIcon, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, FormLabel,
   AlertTitle, AlertDescription, CloseButton, Input, Select, Textarea
 } from "@chakra-ui/react";
 import { keyframes } from "@emotion/react";
@@ -12,7 +12,8 @@ import WorkspaceLayout from "../components/Layout/WorkspaceLayout";
 import { apiClient } from "../api/config";
 import { vehicleAdminAPI } from "../api/vehicleAdmin";
 import { apiCache, cachedAPICall, batchAPICall, debounce } from "../lib/performanceUtils";
-import CaracteristiquesEditor from '../components/vehicle/CaracteristiquesEditor.jsx';
+import FuelGauge from '../components/vehicle/FuelGauge.jsx';
+import { getVehicleFuelLevel } from '../lib/fuelPlanning.js';
 import VehicleAdminStatus from '../components/vehicle/AdminStatus.jsx';
 import { useNavigate } from "react-router-dom";
 import { TriangleErrorIcon } from '../components/icons';
@@ -720,12 +721,14 @@ export default function RetroBus() {
     mailCaptures: []
   });
   
-  // Modal édition technique
+  // Le relevé carburant ne modifie jamais la fiche technique.
   const [editTechOpen, setEditTechOpen] = useState(false);
   const [editTechVehicle, setEditTechVehicle] = useState(null);
-  const [editTechCaracs, setEditTechCaracs] = useState([]);
-  const [editTechGasoil, setEditTechGasoil] = useState(0);
+  const [editTechGasoil, setEditTechGasoil] = useState(null);
+  const [fuelMileage, setFuelMileage] = useState('');
+  const [fuelDate, setFuelDate] = useState('');
   const [editTechSaving, setEditTechSaving] = useState(false);
+  const fuelSavingRef = useRef(false);
   const [lifecycleOpen, setLifecycleOpen] = useState(false);
   const [lifecycleVehicle, setLifecycleVehicle] = useState(null);
   const [lifecycleSaving, setLifecycleSaving] = useState(false);
@@ -1696,18 +1699,7 @@ export default function RetroBus() {
           const hasInfosTech = infos.length > 0 || (Array.isArray(caracteristiques) && caracteristiques.length > 0);
           const totalInfos = Math.max(infos.length, caracteristiques.length || 0);
           
-          // Calcul gasoil (priorité: champ fuel > caracteristiques)
-          let gasoil = 0;
-          try {
-            if (v.fuel !== undefined && v.fuel !== null) {
-              gasoil = Number(v.fuel) || 0;
-            } else {
-              const gasoilCarac = findCarac(['Niveau gasoil', 'Gasoil', 'Carburant']);
-              if (gasoilCarac) gasoil = Number(gasoilCarac) || 0;
-            }
-          } catch (e) {
-            console.warn('Erreur parsing fuel:', e);
-          }
+          const gasoil = getVehicleFuelLevel(v);
 
           // Couleur jauge gasoil
           const fuelColor = gasoil > 50 ? 'green' : gasoil > 25 ? 'orange' : 'red';
@@ -1787,17 +1779,23 @@ export default function RetroBus() {
                     <HStack justify="space-between" mb={1}>
                       <Text fontSize="xs" fontWeight="600" color="gray.600">Carburant</Text>
                       <Text fontSize="xs" fontWeight="bold" color={`${fuelColor}.600`}>
-                        {fuelIcon} {gasoil}%
+                        {gasoil == null ? 'Non renseigné' : `${fuelIcon} ${gasoil}%`}
                       </Text>
                     </HStack>
                     <Box w="full" h="6px" bg="gray.200" borderRadius="full" overflow="hidden">
                       <Box 
                         h="full" 
-                        w={`${gasoil}%`} 
+                        w={`${gasoil ?? 0}%`}
                         bg={`${fuelColor}.400`}
                         transition="all 0.3s"
                       />
                     </Box>
+                    {v.fuelRecordedAt && (
+                      <Text fontSize="xs" color="gray.600" mt={1}>
+                        Relevé du {new Date(v.fuelRecordedAt).toLocaleDateString('fr-FR')}
+                        {v.fuelMileage != null ? ` à ${Number(v.fuelMileage).toLocaleString('fr-FR')} km` : ''}
+                      </Text>
+                    )}
                   </Box>
 
                   {/* Statut pointage */}
@@ -1836,12 +1834,14 @@ export default function RetroBus() {
                       variant="ghost"
                       onClick={() => {
                         setEditTechVehicle(v);
-                        setEditTechCaracs(caracteristiques);
                         setEditTechGasoil(gasoil);
+                        setFuelMileage(v.mileage ?? '');
+                        const now = new Date();
+                        setFuelDate(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
                         setEditTechOpen(true);
                       }}
                     >
-                      Modifier
+                      Relevé gasoil
                     </Button>
                     <Button
                       size="sm"
@@ -3277,103 +3277,65 @@ export default function RetroBus() {
         </ModalContent>
       </Modal>
 
-      {/* Modal édition technique véhicule */}
-      <Modal isOpen={editTechOpen} onClose={() => setEditTechOpen(false)} size="lg">
+      <Modal isOpen={editTechOpen} onClose={() => { if (!fuelSavingRef.current) setEditTechOpen(false); }} size="md">
         <ModalOverlay />
         <ModalContent>
-          <ModalHeader>Informations techniques : {editTechVehicle?.parc}</ModalHeader>
-          <ModalCloseButton />
+          <ModalHeader>Relevé gasoil : {editTechVehicle?.parc}</ModalHeader>
+          <ModalCloseButton isDisabled={editTechSaving} />
           <ModalBody>
             <VStack align="stretch" spacing={4}>
-              <FormLabel>Niveau actuel du gasoil (%)</FormLabel>
+              <FuelGauge value={editTechGasoil} onChange={setEditTechGasoil} isDisabled={editTechSaving} />
               <Box>
-                <Box position="relative" h="60px" mb={6}>
-                  <Box position="absolute" top="20px" left="0" right="0" h="2px" bg="gray.300" />
-                  {[0, 50, 100].map((val) => (
-                    <Box
-                      key={val}
-                      position="absolute"
-                      left={`${val}%`}
-                      top="12px"
-                      transform="translateX(-50%)"
-                      textAlign="center"
-                    >
-                      <Box w="3px" h="16px" bg="gray.800" mx="auto" mb={1} />
-                      <Text fontSize="xs" fontWeight="bold">{val}%</Text>
-                    </Box>
-                  ))}
-                  {Array.from({ length: 99 }).map((_, i) => {
-                    const val = i + 1;
-                    const isBig = val === 50;
-                    if (isBig) return null;
-                    return (
-                      <Box
-                        key={`small-${val}`}
-                        position="absolute"
-                        left={`${val}%`}
-                        top="16px"
-                        transform="translateX(-50%)"
-                        w="1px"
-                        h="8px"
-                        bg="gray.400"
-                      />
-                    );
-                  })}
-                  <Box
-                    position="absolute"
-                    left={`${editTechGasoil}%`}
-                    top="0"
-                    transform="translateX(-50%)"
-                    display="flex"
-                    flexDirection="column"
-                    alignItems="center"
-                  >
-                    <Text fontSize="sm" fontWeight="bold" color="blue.600">{editTechGasoil}%</Text>
-                    <Box w="2px" h="20px" bg="blue.600" mt={1} />
-                  </Box>
-                </Box>
-
-                <Slider value={editTechGasoil} onChange={setEditTechGasoil} min={0} max={100} step={1}>
-                  <SliderTrack>
-                    <SliderFilledTrack />
-                  </SliderTrack>
-                  <SliderThumb />
-                </Slider>
+                <FormLabel htmlFor="fuel-mileage">Kilométrage au compteur</FormLabel>
+                <Input id="fuel-mileage" type="number" min={0} value={fuelMileage} isDisabled={editTechSaving}
+                  onChange={event => setFuelMileage(event.target.value)} />
               </Box>
-
-              <Divider />
-              <CaracteristiquesEditor value={editTechCaracs} onChange={setEditTechCaracs} />
+              <Box>
+                <FormLabel htmlFor="fuel-date">Date du relevé</FormLabel>
+                <Input id="fuel-date" type="date" value={fuelDate} isDisabled={editTechSaving}
+                  onChange={event => setFuelDate(event.target.value)} />
+              </Box>
+              <Text fontSize="sm" color="gray.600">
+                Les caractéristiques se modifient uniquement dans la fiche véhicule, via « Gérer ».
+              </Text>
             </VStack>
           </ModalBody>
           <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={() => setEditTechOpen(false)}>Annuler</Button>
+            <Button variant="ghost" mr={3} isDisabled={editTechSaving} onClick={() => setEditTechOpen(false)}>Annuler</Button>
             <Button
               colorScheme="blue"
               isLoading={editTechSaving}
               onClick={async () => {
+                if (fuelSavingRef.current) return;
+                if (editTechGasoil == null || fuelMileage === '' || !Number.isFinite(Number(fuelMileage)) || Number(fuelMileage) < 0 || !fuelDate) {
+                  toast({ status: 'warning', title: 'Renseignez le niveau, le kilométrage et la date du relevé.' });
+                  return;
+                }
+                fuelSavingRef.current = true;
                 try {
                   setEditTechSaving(true);
-                  const nextCaracs = Array.isArray(editTechCaracs) ? [...editTechCaracs] : [];
-                  
-                  // ✅ Envoyer le fuel comme champ séparé (nouveau model)
-                  await apiClient.put(`/vehicles/${encodeURIComponent(editTechVehicle.parc)}`, {
-                    fuel: Number(editTechGasoil),  // Nouveau champ fuel
-                    caracteristiques: nextCaracs    // Autres caractéristiques
+                  const { vehicle: saved } = await apiClient.put(`/vehicles/${encodeURIComponent(editTechVehicle.parc)}/fuel`, {
+                    fuel: editTechGasoil,
+                    mileage: Number(fuelMileage),
+                    fuelRecordedAt: fuelDate
                   });
+                  if (saved?.parc !== editTechVehicle.parc) throw new Error('Confirmation du relevé invalide');
 
+                  apiCache.delete('vehicles-list');
                   setVehicles(prev => prev.map(v => {
                     const parcKey = v.parc || v.id || v.slug;
                     if (parcKey === editTechVehicle.parc) {
-                      return { ...v, fuel: Number(editTechGasoil), caracteristiques: nextCaracs };
+                      return { ...v, ...saved };
                     }
                     return v;
                   }));
 
-                  toast({ status: 'success', title: 'Carburant et caractéristiques mis à jour' });
-                  setEditTechSaving(false);
+                  toast({ status: 'success', title: 'Relevé gasoil enregistré' });
                   setEditTechOpen(false);
                 } catch (e) {
                   toast({ status: 'error', title: 'Erreur lors de la mise à jour', description: e.message });
+                } finally {
+                  fuelSavingRef.current = false;
                   setEditTechSaving(false);
                 }
               }}
