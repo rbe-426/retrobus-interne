@@ -1,11 +1,46 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box, Tabs, TabList, TabPanels, Tab, TabPanel, VStack, HStack, Button, FormControl, FormLabel,
   Input, Textarea, Badge, Alert, AlertIcon, useToast, Spinner, SimpleGrid, Card, CardBody, CardHeader, Heading, Text,
-  Table, Thead, Tbody, Tr, Th, Td, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, useDisclosure
+  Table, Thead, Tbody, Tr, Th, Td, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton
 } from '@chakra-ui/react';
 import { DeleteIcon, DownloadIcon, EditIcon } from '@chakra-ui/icons';
 import { apiClient } from '../../api/config';
+import { readAdministrativePdf } from '../../lib/administrativeDocuments';
+
+function usePdfImport(setForm) {
+  const toast = useToast();
+  const [reading, setReading] = useState(false);
+  const [fileError, setFileError] = useState(false);
+  const readingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const handleFileChange = async (event, field) => {
+    const file = event.target.files?.[0];
+    if (!file || readingRef.current) return;
+    readingRef.current = true;
+    setReading(true);
+    setFileError(false);
+    setForm(previous => ({ ...previous, [field]: null }));
+    try {
+      const base64 = await readAdministrativePdf(file);
+      if (mountedRef.current) {
+        setForm(previous => ({ ...previous, [field]: base64 }));
+      }
+    } catch (error) {
+      if (mountedRef.current) setFileError(true);
+      toast({ status: 'error', title: 'Import PDF impossible', description: error.message });
+    } finally {
+      readingRef.current = false;
+      if (mountedRef.current) setReading(false);
+    }
+  };
+  return { reading, readingRef, fileError, handleFileChange };
+}
 
 const VehicleAdministrationPanel = ({ parc }) => {
   const [carteGrise, setCarteGrise] = useState(null);
@@ -17,8 +52,6 @@ const VehicleAdministrationPanel = ({ parc }) => {
   const [echancier, setEchancier] = useState([]);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
-  const { isOpen, onOpen, onClose } = useDisclosure();
-  const [formData, setFormData] = useState({});
 
   useEffect(() => {
     loadAdministration();
@@ -50,11 +83,21 @@ const VehicleAdministrationPanel = ({ parc }) => {
     }
   };
 
+  async function deleteEchancierItem(id) {
+    try {
+      await apiClient.delete(`/vehicles/${parc}/echancier/${id}`);
+      loadAdministration();
+      toast({ status: 'success', title: 'Supprimé' });
+    } catch (error) {
+      toast({ status: 'error', title: 'Erreur', description: error.message });
+    }
+  }
+
   if (loading) return <Spinner />;
 
   return (
     <Box>
-      <Tabs variant="enclosed">
+      <Tabs key={parc} variant="enclosed">
         <TabList>
           <Tab>Cartes Grises</Tab>
           <Tab>Certificat Temporaire {certificatTemporaire?.isActive ? '✅' : '⭕'}</Tab>
@@ -208,29 +251,22 @@ const VehicleAdministrationPanel = ({ parc }) => {
       </Tabs>
     </Box>
   );
+};
 
   // ===== COMPOSANTS DES FORMULAIRES =====
 
   function CarteGriseForm({ parc, data, onSave }) {
-    const [form, setForm] = useState(data || {});
+    const toast = useToast();
+    const [form, setForm] = useState({ notes: data?.notes || '' });
     const [saving, setSaving] = useState(false);
-
-    const handleFileChange = async (e, type) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const base64 = event.target?.result?.split(',')[1];
-          setForm({ ...form, type, documentPath: base64, fileName: file.name });
-        };
-        reader.readAsDataURL(file);
-      } catch (error) {
-        toast({ status: 'error', title: 'Erreur fichier', description: error.message });
-      }
-    };
+    const { reading, readingRef, fileError, handleFileChange } = usePdfImport(setForm);
 
     const handleSubmit = async () => {
+      if (readingRef.current || saving) return;
+      if (fileError || form.oldCGPath === null || form.newCGPath === null) {
+        toast({ status: 'warning', title: 'Sélectionnez à nouveau le PDF non chargé.' });
+        return;
+      }
       try {
         setSaving(true);
         await apiClient.post(`/vehicles/${parc}/cg`, form);
@@ -255,7 +291,8 @@ const VehicleAdministrationPanel = ({ parc }) => {
               <Input
                 type="file"
                 accept="application/pdf"
-                onChange={(e) => handleFileChange(e, 'old')}
+                isDisabled={reading || saving}
+                onChange={(e) => handleFileChange(e, 'oldCGPath')}
               />
               {data?.oldCGPath && (
                 <HStack mt={2}>
@@ -272,7 +309,8 @@ const VehicleAdministrationPanel = ({ parc }) => {
               <Input
                 type="file"
                 accept="application/pdf"
-                onChange={(e) => handleFileChange(e, 'new')}
+                isDisabled={reading || saving}
+                onChange={(e) => handleFileChange(e, 'newCGPath')}
               />
             </FormControl>
 
@@ -284,7 +322,7 @@ const VehicleAdministrationPanel = ({ parc }) => {
               />
             </FormControl>
 
-            <Button colorScheme="blue" onClick={handleSubmit} isLoading={saving}>Enregistrer</Button>
+            <Button colorScheme="blue" onClick={handleSubmit} isLoading={saving || reading} loadingText={reading ? 'Lecture du PDF…' : 'Enregistrement…'}>Enregistrer</Button>
           </VStack>
         </CardBody>
       </Card>
@@ -292,6 +330,7 @@ const VehicleAdministrationPanel = ({ parc }) => {
   }
 
   function CertificatTemporaireForm({ parc, data, onSave }) {
+    const toast = useToast();
     const [form, setForm] = useState(data || { dateDebut: '', dateFin: '' });
 
     const handleSubmit = async () => {
@@ -344,25 +383,17 @@ const VehicleAdministrationPanel = ({ parc }) => {
   }
 
   function AssuranceForm({ parc, data, onSave }) {
+    const toast = useToast();
     const [form, setForm] = useState(data || {});
     const [saving, setSaving] = useState(false);
-
-    const handleFileChange = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const base64 = event.target?.result?.split(',')[1];
-          setForm({ ...form, attestationPath: base64, fileName: file.name });
-        };
-        reader.readAsDataURL(file);
-      } catch (error) {
-        toast({ status: 'error', title: 'Erreur fichier', description: error.message });
-      }
-    };
+    const { reading, readingRef, fileError, handleFileChange } = usePdfImport(setForm);
 
     const handleSubmit = async () => {
+      if (readingRef.current || saving) return;
+      if (fileError) {
+        toast({ status: 'warning', title: "Sélectionnez le PDF de l'attestation." });
+        return;
+      }
       try {
         setSaving(true);
         await apiClient.post(`/vehicles/${parc}/assurance`, form);
@@ -387,7 +418,8 @@ const VehicleAdministrationPanel = ({ parc }) => {
               <Input
                 type="file"
                 accept="application/pdf"
-                onChange={handleFileChange}
+                isDisabled={reading || saving}
+                onChange={(event) => handleFileChange(event, 'attestationPath')}
               />
             </FormControl>
 
@@ -437,7 +469,7 @@ const VehicleAdministrationPanel = ({ parc }) => {
               />
             </FormControl>
 
-            <Button colorScheme="blue" onClick={handleSubmit} isLoading={saving}>Enregistrer</Button>
+            <Button colorScheme="blue" onClick={handleSubmit} isLoading={saving || reading} loadingText={reading ? 'Lecture du PDF…' : 'Enregistrement…'}>Enregistrer</Button>
           </VStack>
         </CardBody>
       </Card>
@@ -445,25 +477,17 @@ const VehicleAdministrationPanel = ({ parc }) => {
   }
 
   function ControleTechniqueForm({ parc, onSave }) {
+    const toast = useToast();
     const [form, setForm] = useState({});
     const [saving, setSaving] = useState(false);
-
-    const handleFileChange = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const base64 = event.target?.result?.split(',')[1];
-          setForm({ ...form, attestationPath: base64, fileName: file.name });
-        };
-        reader.readAsDataURL(file);
-      } catch (error) {
-        toast({ status: 'error', title: 'Erreur fichier', description: error.message });
-      }
-    };
+    const { reading, readingRef, fileError, handleFileChange } = usePdfImport(setForm);
 
     const handleSubmit = async () => {
+      if (readingRef.current || saving) return;
+      if (fileError) {
+        toast({ status: 'warning', title: 'Sélectionnez à nouveau le PDF non chargé.' });
+        return;
+      }
       try {
         setSaving(true);
         await apiClient.post(`/vehicles/${parc}/ct`, form);
@@ -488,7 +512,8 @@ const VehicleAdministrationPanel = ({ parc }) => {
               <Input
                 type="file"
                 accept="application/pdf"
-                onChange={handleFileChange}
+                isDisabled={reading || saving}
+                onChange={(event) => handleFileChange(event, 'attestationPath')}
               />
             </FormControl>
 
@@ -537,7 +562,7 @@ const VehicleAdministrationPanel = ({ parc }) => {
               />
             </FormControl>
 
-            <Button colorScheme="blue" onClick={handleSubmit} isLoading={saving}>Enregistrer</Button>
+            <Button colorScheme="blue" onClick={handleSubmit} isLoading={saving || reading} loadingText={reading ? 'Lecture du PDF…' : 'Enregistrement…'}>Enregistrer</Button>
           </VStack>
         </CardBody>
       </Card>
@@ -545,6 +570,7 @@ const VehicleAdministrationPanel = ({ parc }) => {
   }
 
   function ControleTechniqueAppointmentForm({ parc, appointmentDate, onSave }) {
+    const toast = useToast();
     const [date, setDate] = useState(appointmentDate);
     const [saving, setSaving] = useState(false);
 
@@ -586,25 +612,17 @@ const VehicleAdministrationPanel = ({ parc }) => {
   }
 
   function CertificatForm({ parc, onSave }) {
+    const toast = useToast();
     const [form, setForm] = useState({});
     const [saving, setSaving] = useState(false);
-
-    const handleFileChange = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const base64 = event.target?.result?.split(',')[1];
-          setForm({ ...form, certificatPath: base64, fileName: file.name });
-        };
-        reader.readAsDataURL(file);
-      } catch (error) {
-        toast({ status: 'error', title: 'Erreur fichier', description: error.message });
-      }
-    };
+    const { reading, readingRef, handleFileChange } = usePdfImport(setForm);
 
     const handleSubmit = async () => {
+      if (readingRef.current || saving) return;
+      if (!form.certificatePath) {
+        toast({ status: 'warning', title: 'Sélectionnez le PDF du certificat de cession.' });
+        return;
+      }
       try {
         setSaving(true);
         await apiClient.post(`/vehicles/${parc}/certificat-cession`, form);
@@ -634,7 +652,8 @@ const VehicleAdministrationPanel = ({ parc }) => {
               <Input
                 type="file"
                 accept="application/pdf"
-                onChange={handleFileChange}
+                isDisabled={reading || saving}
+                onChange={(event) => handleFileChange(event, 'certificatePath')}
               />
             </FormControl>
 
@@ -646,7 +665,7 @@ const VehicleAdministrationPanel = ({ parc }) => {
               />
             </FormControl>
 
-            <Button colorScheme="blue" onClick={handleSubmit} isLoading={saving}>Importer</Button>
+            <Button colorScheme="blue" onClick={handleSubmit} isLoading={saving || reading} loadingText={reading ? 'Lecture du PDF…' : 'Enregistrement…'}>Importer</Button>
           </VStack>
         </CardBody>
       </Card>
@@ -654,6 +673,7 @@ const VehicleAdministrationPanel = ({ parc }) => {
   }
 
   function EchancierForm({ parc, onSave }) {
+    const toast = useToast();
     const [form, setForm] = useState({});
     const [saving, setSaving] = useState(false);
 
@@ -719,16 +739,5 @@ const VehicleAdministrationPanel = ({ parc }) => {
       </Card>
     );
   }
-
-  async function deleteEchancierItem(id) {
-    try {
-      await apiClient.delete(`/vehicles/${parc}/echancier/${id}`);
-      loadAdministration();
-      toast({ status: 'success', title: 'Supprimé' });
-    } catch (error) {
-      toast({ status: 'error', title: 'Erreur', description: error.message });
-    }
-  }
-};
 
 export default VehicleAdministrationPanel;

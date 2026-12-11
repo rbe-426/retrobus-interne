@@ -54,9 +54,9 @@ export const vehicleAdminAPI = {
     return apiClient.get(`/vehicles/${parc}/certificat-cession`);
   },
 
-  addCertificatCession: async (parc, certificatPath, notes) => {
+  addCertificatCession: async (parc, certificatePath, notes) => {
     return apiClient.post(`/vehicles/${parc}/certificat-cession`, {
-      certificatPath,
+      certificatePath,
       notes
     });
   },
