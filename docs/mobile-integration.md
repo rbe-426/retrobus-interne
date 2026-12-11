@@ -29,6 +29,28 @@ modales, puis mesurer l'absence de débordement horizontal et de bande vide avan
 le footer à 375, 768, 1600 et 1920 px. Les données métier doivent être simulées
 localement pour ces contrôles ; ne pas créer de dossiers de test en production.
 
+## RétroMail
+
+- Sur téléphone, le bouton « Dossiers » ouvre la même navigation que sur
+  ordinateur, avec Archives, Brouillons et retour dans URBEX. Le tiroir se ferme
+  après sélection et rend le focus au bouton. L'actualisation reste accessible.
+- Les Archives permettent de consulter les messages archivés et de les remettre
+  dans la boîte de réception.
+- Les recherches restent effectuées côté serveur, après 400 ms sans saisie.
+  Les chargements périmés sont annulés lors d'un changement de dossier, de
+  recherche ou de message. Le retour à la liste annule également la lecture.
+- Le lecteur affiche un chargement ou une erreur avec « Réessayer » ; réponse
+  et transfert attendent le contenu complet, pièces jointes comprises.
+- Le badge du dossier actif affiche le total des résultats, pas seulement les
+  50 messages chargés. Suppressions et déplacements mettent ce total à jour ;
+  une mutation terminée après un changement de vue ne modifie pas cette vue.
+
+Vérifier avec des réponses API simulées : navigation et actualisation à 375 px,
+archives aller-retour, recherche et lectures rapides avec réponses retardées,
+erreur de lecture puis reprise, suppression pendant une lecture et changement
+de dossier pendant une mutation. Aucun email réel ne doit être envoyé ou modifié
+pendant ces contrôles.
+
 ## Exemples HTML génériques
 
 1) Dans votre layout principal (ex: _layout.html, index.cshtml, base.twig, etc.), ajoutez la balise viewport:

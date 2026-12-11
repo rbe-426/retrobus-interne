@@ -11,6 +11,8 @@ import {
   Divider, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, 
   ModalFooter, ModalCloseButton, FormControl, FormLabel, Textarea, Select,
   useDisclosure, Avatar, Menu, MenuButton, MenuList, MenuItem,
+  Drawer, DrawerOverlay, DrawerContent, DrawerCloseButton, DrawerHeader, DrawerBody,
+  Alert, AlertIcon,
   useColorModeValue, useBreakpointValue, Portal, Image, InputGroup, InputRightAddon, InputRightElement, Link
 } from "@chakra-ui/react";
 import { 
@@ -183,6 +185,8 @@ export default function Retromail() {
   const { isOpen: isForgotPasswordOpen, onOpen: onForgotPasswordOpen, onClose: onForgotPasswordClose } = useDisclosure();
   const { isOpen: isPasswordChangeNoticeOpen, onOpen: onPasswordChangeNoticeOpen, onClose: onPasswordChangeNoticeClose } = useDisclosure();
   const { isOpen: isRetromailPasswordResetOpen, onOpen: onRetromailPasswordResetOpen, onClose: onRetromailPasswordResetClose } = useDisclosure();
+  const { isOpen: isFoldersOpen, onOpen: onFoldersOpen, onClose: onFoldersClose } = useDisclosure();
+  const foldersButtonRef = useRef(null);
   
   const cardBg = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
@@ -199,10 +203,20 @@ export default function Retromail() {
   const [hasMoreEmails, setHasMoreEmails] = useState(false);
   const [loadingMoreEmails, setLoadingMoreEmails] = useState(false);
   const [selectedEmail, setSelectedEmail] = useState(null);
+  const [readingEmail, setReadingEmail] = useState(false);
+  const [readError, setReadError] = useState('');
+  const [listError, setListError] = useState('');
+  const [updatingEmail, setUpdatingEmail] = useState(false);
+  const listRequestRef = useRef(null);
+  const listRetryOffsetRef = useRef(0);
+  const listRevisionRef = useRef(0);
+  const readRequestRef = useRef(null);
+  const selectedEmailIdRef = useRef(null);
+  const mailboxVersionRef = useRef(0);
+  const mutationPendingRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [serverQuery, setServerQuery] = useState("");
   const [activeFolder, setActiveFolder] = useState("INBOX");
   const [showAutoConnectSuggest, setShowAutoConnectSuggest] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -241,9 +255,10 @@ export default function Retromail() {
   }, []);
 
   const folderOptions = useMemo(() => ([
-    { key: 'INBOX', label: 'Boite de reception', icon: FiInbox },
-    { key: 'SENT', label: 'Envoyes', icon: FiSend },
+    { key: 'INBOX', label: 'Boîte de réception', icon: FiInbox },
+    { key: 'SENT', label: 'Envoyés', icon: FiSend },
     { key: 'DRAFTS', label: 'Brouillons', icon: FiEdit },
+    { key: 'ARCHIVE', label: 'Archives', icon: FiArchive },
     { key: 'TRASH', label: 'Corbeille', icon: FiTrash2 },
     { key: 'SPAM', label: 'Spam', icon: FiTrash2 },
     { key: 'PROMOTIONS', label: 'Promotions', icon: FiTag },
@@ -254,10 +269,48 @@ export default function Retromail() {
     return folderOptions.find((f) => f.key === activeFolder)?.label || activeFolder;
   }, [activeFolder, folderOptions]);
 
-  const changeFolder = useCallback((folderKey) => {
-    setActiveFolder(folderKey);
+  const closeReader = useCallback(() => {
+    readRequestRef.current?.abort();
+    selectedEmailIdRef.current = null;
     setSelectedEmail(null);
+    setReadingEmail(false);
+    setReadError('');
+  }, []);
+
+  const resetMailboxView = useCallback(() => {
+    mailboxVersionRef.current += 1;
+    listRequestRef.current?.abort();
+    closeReader();
+    setEmails([]);
+    setTotalEmails(0);
+    setHasMoreEmails(false);
+    setLoadingMoreEmails(false);
+    setListError('');
+  }, [closeReader]);
+
+  const changeFolder = useCallback((folderKey) => {
+    onFoldersClose();
+    if (folderKey === activeFolder) return;
+    resetMailboxView();
+    setLoading(folderKey !== 'DRAFTS');
+    setActiveFolder(folderKey);
     setSearchQuery('');
+  }, [activeFolder, onFoldersClose, resetMailboxView]);
+
+  const changeSearch = useCallback((value) => {
+    resetMailboxView();
+    setLoading(activeFolder !== 'DRAFTS');
+    setSearchQuery(value);
+  }, [activeFolder, resetMailboxView]);
+
+  useEffect(() => {
+    if (!isMobile) onFoldersClose();
+  }, [isMobile, onFoldersClose]);
+
+  useEffect(() => () => {
+    mailboxVersionRef.current += 1;
+    listRequestRef.current?.abort();
+    readRequestRef.current?.abort();
   }, []);
 
   // Formulaire de connexion Infomaniak
@@ -716,6 +769,8 @@ export default function Retromail() {
   // Charger les emails
   const loadEmails = useCallback(async (offset = 0) => {
     if (!isConnected) return;
+    listRequestRef.current?.abort();
+    setListError('');
     
     // DRAFTS est géré localement, pas besoin de charger depuis l'API
     if (activeFolder === 'DRAFTS') {
@@ -723,18 +778,25 @@ export default function Retromail() {
       setTotalEmails(0);
       setHasMoreEmails(false);
       setLoading(false);
+      setLoadingMoreEmails(false);
       return;
     }
-    
+
+    const controller = new AbortController();
+    listRequestRef.current = controller;
+    const query = searchQuery.trim();
     if (offset === 0) setLoading(true);
-    else setLoadingMoreEmails(true);
+    setLoadingMoreEmails(offset > 0);
     try {
-      const res = await fetchWithCSRF(`${API}/api/mail/list?folder=${encodeURIComponent(activeFolder)}&limit=50&offset=${offset}${serverQuery ? `&q=${encodeURIComponent(serverQuery)}` : ''}`, {
-        method: 'GET'
+      const res = await fetchWithCSRF(`${API}/api/mail/list?folder=${encodeURIComponent(activeFolder)}&limit=50&offset=${offset}${query ? `&q=${encodeURIComponent(query)}` : ''}`, {
+        method: 'GET',
+        signal: controller.signal
       });
       
       if (res.ok) {
         const data = await res.json();
+        if (controller.signal.aborted) return;
+        listRevisionRef.current += 1;
         const nextEmails = data.emails || [];
         setEmails((currentEmails) => offset === 0
           ? nextEmails
@@ -744,44 +806,36 @@ export default function Retromail() {
         setHasMoreEmails(Boolean(data.hasMore));
       } else {
         const errorData = await res.json().catch(() => ({}));
-        console.error('Erreur chargement emails:', errorData);
-        toast({
-          title: "Erreur",
-          description: errorData.error || "Impossible de charger les emails",
-          status: "error",
-          duration: 3000
-        });
-        setEmails([]);
-        setTotalEmails(0);
-        setHasMoreEmails(false);
+        throw new Error(errorData.error || "Impossible de charger les emails");
       }
     } catch (e) {
+      if (controller.signal.aborted) return;
       console.error("Erreur chargement emails:", e);
+      listRetryOffsetRef.current = offset;
+      setListError(e.message || "Erreur de connexion");
       toast({
         title: "Erreur",
         description: e.message || "Erreur de connexion",
         status: "error",
         duration: 3000
       });
-      setEmails([]);
-      setTotalEmails(0);
-      setHasMoreEmails(false);
     } finally {
-      setLoading(false);
-      setLoadingMoreEmails(false);
+      if (!controller.signal.aborted) {
+        listRequestRef.current = null;
+        setLoading(false);
+        setLoadingMoreEmails(false);
+      }
     }
-  }, [isConnected, activeFolder, serverQuery, toast, API]);
+  }, [isConnected, activeFolder, searchQuery, toast]);
 
   useEffect(() => {
-    const timer = setTimeout(() => setServerQuery(searchQuery.trim()), 400);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  useEffect(() => {
-    if (isConnected) {
-      loadEmails();
-    }
-  }, [isConnected, activeFolder, loadEmails]);
+    if (!isConnected) return undefined;
+    const timer = setTimeout(() => loadEmails(), searchQuery ? 400 : 0);
+    return () => {
+      clearTimeout(timer);
+      listRequestRef.current?.abort();
+    };
+  }, [isConnected, searchQuery, loadEmails]);
 
   // Connexion à Infomaniak
   const handleConnect = async () => {
@@ -921,8 +975,7 @@ export default function Retromail() {
       });
       
       setIsConnected(false);
-      setEmails([]);
-      setSelectedEmail(null);
+      resetMailboxView();
       setEmailAccount("");
       
       // Nettoyer sessionStorage
@@ -1372,9 +1425,29 @@ export default function Retromail() {
     }
   }, [composeTo, composeCc, composeBcc, composeSubject, composeBody, composeAttachments, currentDraftId, deleteDraft, signature, mailDisplayName, mailFont, toast, onComposeClose, minifyHtml]);
 
+  const removeEmailFromView = (emailId, listRevision) => {
+    if (selectedEmailIdRef.current === emailId) closeReader();
+    // Une actualisation concurrente peut déjà avoir comptabilisé la suppression.
+    if (listRevision !== listRevisionRef.current) {
+      loadEmails();
+      return;
+    }
+    // Une liste chargée avant la mutation ne doit pas réintroduire le message.
+    listRequestRef.current?.abort();
+    setLoading(false);
+    setLoadingMoreEmails(false);
+    setEmails(previous => previous.filter(email => email.id !== emailId));
+    setTotalEmails(previous => Math.max(0, previous - 1));
+  };
+
   // Supprimer un email
   const handleDeleteEmail = async (emailId, folder = activeFolder) => {
+    if (mutationPendingRef.current) return;
     if (['TRASH', 'SPAM'].includes(folder) && !window.confirm("Supprimer définitivement cet email ?")) return;
+    const version = mailboxVersionRef.current;
+    const listRevision = listRevisionRef.current;
+    mutationPendingRef.current = true;
+    setUpdatingEmail(true);
 
     try {
       const res = await fetchWithCSRF(`${API}/api/mail/delete/${emailId}?folder=${encodeURIComponent(folder)}`, {
@@ -1383,10 +1456,7 @@ export default function Retromail() {
 
       if (res.ok) {
         const result = await res.json().catch(() => ({}));
-        setEmails(prev => prev.filter(e => e.id !== emailId));
-        if (selectedEmail?.id === emailId) {
-          setSelectedEmail(null);
-        }
+        if (version === mailboxVersionRef.current) removeEmailFromView(emailId, listRevision);
         toast({
           title: result.permanent ? "Email supprimé définitivement" : "Email déplacé dans la corbeille",
           status: "success",
@@ -1404,10 +1474,18 @@ export default function Retromail() {
         status: "error",
         duration: 3000
       });
+    } finally {
+      mutationPendingRef.current = false;
+      setUpdatingEmail(false);
     }
   };
 
   const handleMoveEmail = async (emailId, toFolder, label) => {
+    if (mutationPendingRef.current || toFolder === activeFolder) return;
+    const version = mailboxVersionRef.current;
+    const listRevision = listRevisionRef.current;
+    mutationPendingRef.current = true;
+    setUpdatingEmail(true);
     try {
       const res = await fetchWithCSRF(`${API}/api/mail/move/${emailId}`, {
         method: 'POST',
@@ -1416,15 +1494,21 @@ export default function Retromail() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Impossible de déplacer l'email");
-      setEmails(prev => prev.filter(e => e.id !== emailId));
-      if (selectedEmail?.id === emailId) setSelectedEmail(null);
+      if (version === mailboxVersionRef.current) removeEmailFromView(emailId, listRevision);
       toast({ title: label, status: "success", duration: 2000 });
     } catch (e) {
       toast({ title: "Erreur", description: e.message, status: "error", duration: 3000 });
+    } finally {
+      mutationPendingRef.current = false;
+      setUpdatingEmail(false);
     }
   };
 
   const handleSetFlags = async (emailId, changes) => {
+    if (mutationPendingRef.current) return;
+    const version = mailboxVersionRef.current;
+    mutationPendingRef.current = true;
+    setUpdatingEmail(true);
     const patch = {
       ...(changes.seen !== undefined && { read: changes.seen }),
       ...(changes.flagged !== undefined && { flagged: changes.flagged })
@@ -1437,10 +1521,17 @@ export default function Retromail() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Impossible de mettre à jour l'email");
+      if (version !== mailboxVersionRef.current) return;
+      listRequestRef.current?.abort();
+      setLoading(false);
+      setLoadingMoreEmails(false);
       setEmails(prev => prev.map(e => (e.id === emailId ? { ...e, ...patch } : e)));
       setSelectedEmail(prev => (prev?.id === emailId ? { ...prev, ...patch } : prev));
     } catch (e) {
       toast({ title: "Erreur", description: e.message, status: "error", duration: 3000 });
+    } finally {
+      mutationPendingRef.current = false;
+      setUpdatingEmail(false);
     }
   };
 
@@ -1452,31 +1543,42 @@ export default function Retromail() {
       return;
     }
     
-    setSelectedEmail(email); // Afficher immédiatement pour UX
+    readRequestRef.current?.abort();
+    const controller = new AbortController();
+    readRequestRef.current = controller;
+    selectedEmailIdRef.current = email.id;
+    setSelectedEmail(email);
+    setReadingEmail(true);
+    setReadError('');
     
     try {
-      const res = await fetchWithCSRF(`${API}/api/mail/read/${email.id}?folder=${activeFolder}`, {
-        method: 'GET'
+      const res = await fetchWithCSRF(`${API}/api/mail/read/${email.id}?folder=${encodeURIComponent(activeFolder)}`, {
+        method: 'GET',
+        signal: controller.signal
       });
       
       if (res.ok) {
         const data = await res.json();
-        setSelectedEmail(data.email); // Mettre à jour avec contenu complet
+        if (controller.signal.aborted) return;
+        if (!data.email) throw new Error("Le contenu de l'email est indisponible");
+        setSelectedEmail({ ...data.email, read: true });
         
         // Mettre à jour le statut "lu" dans la liste
         setEmails(prev => prev.map(e => 
           e.id === email.id ? { ...e, read: true } : e
         ));
       } else {
-        toast({
-          title: "Erreur",
-          description: "Impossible de charger l'email",
-          status: "error",
-          duration: 3000
-        });
+        throw new Error("Impossible de charger l'email");
       }
     } catch (e) {
+      if (controller.signal.aborted) return;
       console.error("Erreur lecture email:", e);
+      setReadError(e.message || "Impossible de charger l'email");
+    } finally {
+      if (!controller.signal.aborted) {
+        readRequestRef.current = null;
+        setReadingEmail(false);
+      }
     }
   };
 
@@ -1490,23 +1592,8 @@ export default function Retromail() {
     return `<blockquote style="margin:0 0 0 4px;padding-left:12px;border-left:3px solid #ccc;color:#555;">${original}</blockquote>`;
   };
 
-  const loadFullEmail = useCallback(async (email) => {
-    try {
-      const response = await fetchWithCSRF(
-        `${API}/api/mail/read/${email.id}?folder=${encodeURIComponent(activeFolder)}`,
-        { method: 'GET' }
-      );
-      if (!response.ok) throw new Error('Lecture complète impossible');
-      const data = await response.json();
-      return data.email || email;
-    } catch (error) {
-      console.warn('Utilisation des données déjà chargées :', error.message);
-      return email;
-    }
-  }, [activeFolder]);
-
   const openReply = useCallback((replyAll = false) => {
-    if (!selectedEmail) return;
+    if (!selectedEmail || readingEmail || readError) return;
 
     const ownEmail = String(emailAccount || deducedEmail || '').trim().toLowerCase();
     const extractAddresses = (value) => String(value || '').match(/[^\s<>,;"']+@[^\s<>,;"']+\.[^\s<>,;"']+/g) || [];
@@ -1525,13 +1612,11 @@ export default function Retromail() {
       subject,
       body: `<div><br></div><div>Le ${escapeHtml(formatQuoteDate(selectedEmail.date))}, ${escapeHtml(fromName)} a écrit :</div>${buildQuotedHtml(selectedEmail)}`
     });
-  }, [selectedEmail, emailAccount, deducedEmail, beginCompose]);
+  }, [selectedEmail, readingEmail, readError, emailAccount, deducedEmail, beginCompose]);
 
-  const openForward = useCallback(async () => {
-    if (!selectedEmail) return;
-
-    const emailToForward = await loadFullEmail(selectedEmail);
-    if (emailToForward !== selectedEmail) setSelectedEmail(emailToForward);
+  const openForward = useCallback(() => {
+    if (!selectedEmail || readingEmail || readError) return;
+    const emailToForward = selectedEmail;
 
     const fromName = emailToForward.fromName || emailToForward.from;
     const subject = /^(fwd|tr)\s*:/i.test(emailToForward.subject || '') ? emailToForward.subject : `Fwd: ${emailToForward.subject}`;
@@ -1550,7 +1635,7 @@ export default function Retromail() {
         .filter((attachment) => attachment?.content)
         .map((attachment) => ({ ...attachment }))
     });
-  }, [selectedEmail, loadFullEmail, beginCompose]);
+  }, [selectedEmail, readingEmail, readError, beginCompose]);
   // Filtrer les emails par recherche
   const sourceEmails = activeFolder === 'DRAFTS' ? drafts : emails;
   
@@ -1569,9 +1654,60 @@ export default function Retromail() {
     // Emails serveur : déjà filtrés par la recherche IMAP
     return true;
   });
-  const unreadCount = activeFolder === 'DRAFTS' ? 0 : emails.filter((email) => !email.read).length;
   const folderCount = activeFolder === 'DRAFTS' ? drafts.length : totalEmails;
-  const listHeight = selectedEmail ? 'calc(100dvh - 180px)' : 'calc(100dvh - 210px)';
+
+  const renderFolders = (collapsed = false) => (
+    <VStack as="nav" aria-label="Dossiers RétroMail" spacing={1} align="stretch" flex={1} minH={0} overflowY="auto">
+      {folderOptions.map((folder) => {
+        const FolderIcon = folder.icon;
+        const isActive = activeFolder === folder.key;
+        return (
+          <Button
+            key={folder.key}
+            onClick={() => changeFolder(folder.key)}
+            aria-label={folder.label}
+            aria-current={isActive ? 'page' : undefined}
+            title={collapsed ? folder.label : undefined}
+            variant="ghost"
+            justifyContent={collapsed ? 'center' : 'space-between'}
+            color={isActive ? 'white' : 'gray.400'}
+            bg={isActive ? 'rbe.500' : 'transparent'}
+            _hover={{ bg: isActive ? 'rbe.600' : 'whiteAlpha.100', color: 'white' }}
+            fontWeight={isActive ? '600' : 'normal'}
+            borderRadius="lg"
+            px={3}
+            minH="48px"
+            flexShrink={0}
+          >
+            <HStack spacing={3}>
+              <FolderIcon size={20} />
+              {!collapsed && <Text fontSize="sm">{folder.label}</Text>}
+            </HStack>
+            {!collapsed && isActive && (
+              <Badge borderRadius="full" fontSize="xs" px={2} bg="whiteAlpha.300" color="white">
+                {folderCount}
+              </Badge>
+            )}
+          </Button>
+        );
+      })}
+      <Box mt="auto" pt={3} borderTop="1px solid" borderColor="whiteAlpha.200">
+        <Button
+          leftIcon={<FiLogOut />}
+          aria-label="Retour dans l'URBEX"
+          onClick={() => { onFoldersClose(); navigate('/dashboard'); }}
+          variant="ghost"
+          color="white"
+          _hover={{ bg: 'whiteAlpha.100' }}
+          justifyContent={collapsed ? 'center' : 'flex-start'}
+          minH="48px"
+          w="full"
+        >
+          {!collapsed && "Retour dans l'URBEX"}
+        </Button>
+      </Box>
+    </VStack>
+  );
 
   // Écran de chargement initial
   if (connectionLoading) {
@@ -1917,16 +2053,19 @@ export default function Retromail() {
         {/* Partie blanche droite - contenu du header */}
         <Flex
           flex={1}
+          minW={0}
           px={{ base: 2, md: 4 }}
-          py={0.5}
+          py={{ base: 2, md: 0.5 }}
           bg="white"
           borderBottom="1px solid"
           borderColor="gray.200"
           align="center"
           justify="space-between"
           minH="75px"
+          direction={{ base: 'column', md: 'row' }}
+          gap={2}
         >
-          <HStack spacing={4}>
+          <HStack spacing={3} minW={0} w={{ base: 'full', md: 'auto' }} flex={1}>
             <Avatar
               name={`${user?.firstName || user?.prenom || ''} ${user?.lastName || user?.nom || ''}`.trim()}
               src={profilePhoto || undefined}
@@ -1934,16 +2073,40 @@ export default function Retromail() {
               bg="rbe.500"
               color="white"
             />
-            <VStack align="start" spacing={0}>
-              <Heading size="md" color="gray.800">
+            <VStack align="start" spacing={0} minW={0}>
+              <Heading size={{ base: 'sm', md: 'md' }} color="gray.800" noOfLines={1}>
               {user?.firstName || user?.prenom || ''} {(user?.lastName || user?.nom || '').toUpperCase()}
               </Heading>
-              <Text fontSize="md" color="gray.500">
+              <Text fontSize={{ base: 'xs', md: 'md' }} color="gray.500" noOfLines={1} maxW="full">
                 {emailAccount}
               </Text>
             </VStack>
           </HStack>
-          <HStack spacing={2}>
+          <HStack spacing={2} w={{ base: 'full', md: 'auto' }} flexShrink={0}>
+            <Button
+              ref={foldersButtonRef}
+              leftIcon={<FiMenu />}
+              size="sm"
+              minH="44px"
+              variant="outline"
+              aria-label="Ouvrir les dossiers"
+              aria-expanded={isFoldersOpen}
+              onClick={onFoldersOpen}
+              display={{ base: 'inline-flex', md: 'none' }}
+            >
+              Dossiers
+            </Button>
+            <IconButton
+              icon={<FiRefreshCw />}
+              aria-label="Actualiser les emails"
+              size="sm"
+              minH="44px"
+              minW="44px"
+              variant="ghost"
+              onClick={() => loadEmails()}
+              isLoading={loading}
+              display={{ base: 'inline-flex', md: 'none' }}
+            />
             <Button 
               leftIcon={<FiRefreshCw />} 
               size="sm"
@@ -1958,12 +2121,14 @@ export default function Retromail() {
               leftIcon={<FiEdit />}
               colorScheme="rbe"
               size="sm"
+              minH={{ base: '44px', md: '32px' }}
+              flex={{ base: 1, md: 'initial' }}
               onClick={() => (isComposeOpen ? onComposeOpen() : beginCompose())}
             >
               Nouveau
             </Button>
             <Menu>
-              <MenuButton as={IconButton} icon={<FiSettings />} size="sm" variant="ghost" aria-label="Parametres" />
+              <MenuButton as={IconButton} icon={<FiSettings />} size="sm" minH={{ base: '44px', md: '32px' }} minW={{ base: '44px', md: '32px' }} variant="ghost" aria-label="Paramètres" />
               <Portal>
                 <MenuList zIndex="popover">
                   <MenuItem onClick={onSettingsOpen}>Paramètres</MenuItem>
@@ -1976,6 +2141,15 @@ export default function Retromail() {
           </HStack>
         </Flex>
       </Flex>
+
+      <Drawer isOpen={isFoldersOpen} placement="left" onClose={onFoldersClose} finalFocusRef={foldersButtonRef}>
+        <DrawerOverlay />
+        <DrawerContent bg="gray.900" color="white" maxW="min(320px, 100vw)">
+          <DrawerCloseButton aria-label="Fermer les dossiers" />
+          <DrawerHeader borderBottomWidth="1px" borderColor="whiteAlpha.200">Dossiers RétroMail</DrawerHeader>
+          <DrawerBody p={3} display="flex" minH={0} overflow="hidden">{renderFolders()}</DrawerBody>
+        </DrawerContent>
+      </Drawer>
 
       {/* Layout principal avec sidebar */}
       <Flex 
@@ -1990,6 +2164,7 @@ export default function Retromail() {
         {/* Sidebar - Dossiers */}
         <Box
           w={isSidebarCollapsed ? '60px' : '240px'}
+          flexShrink={0}
           display={{ base: 'none', md: 'block' }}
           transition="width 0.3s ease"
           overflow="hidden"
@@ -2010,6 +2185,7 @@ export default function Retromail() {
               size="sm"
               variant="ghost"
               color="white"
+              aria-label={isSidebarCollapsed ? 'Développer les dossiers' : 'Réduire les dossiers'}
               _hover={{ bg: 'whiteAlpha.100', color: 'white' }}
               justifyContent={isSidebarCollapsed ? 'center' : 'flex-start'}
               mb={2}
@@ -2019,96 +2195,7 @@ export default function Retromail() {
             
             <Divider borderColor="whiteAlpha.200" my={2} />
             
-            {folderOptions.map((folder) => {
-              const Icon = folder.icon;
-              const isActive = activeFolder === folder.key;
-              const unreadInFolder = emails.filter(e => !e.read).length;
-              const totalInFolder = emails.length;
-              
-              return (
-                <Button
-                  key={folder.key}
-                  onClick={() => changeFolder(folder.key)}
-                  size="md"
-                  variant="ghost"
-                  justifyContent={isSidebarCollapsed ? 'center' : 'space-between'}
-                  color={isActive ? 'white' : 'gray.400'}
-                  bg={isActive ? '#d30c4c' : 'transparent'}
-                  _hover={{ 
-                    bg: isActive ? '#b80a40' : 'whiteAlpha.100',
-                    color: 'white'
-                  }}
-                  fontWeight={isActive ? '600' : 'normal'}
-                  borderRadius="lg"
-                  px={3}
-                  py={6}
-                  transition="all 0.2s"
-                >
-                  {isSidebarCollapsed ? (
-                    <Icon size={20} />
-                  ) : (
-                    <>
-                      <HStack spacing={3}>
-                        <Icon size={20} />
-                        <Text fontSize="sm">{folder.label}</Text>
-                      </HStack>
-                      {activeFolder === folder.key && totalInFolder > 0 && (
-                        <Badge 
-                          colorScheme={unreadInFolder > 0 ? 'red' : 'whiteAlpha'} 
-                          borderRadius="full"
-                          fontSize="xs"
-                          px={2}
-                          bg={unreadInFolder > 0 ? 'red.500' : 'whiteAlpha.300'}
-                        >
-                          {totalInFolder}
-                        </Badge>
-                      )}
-                    </>
-                  )}
-                </Button>
-              );
-            })}
-            
-            <Divider borderColor="whiteAlpha.200" my={3} />
-            
-            <Button
-              size="md"
-              variant="ghost"
-              justifyContent={isSidebarCollapsed ? 'center' : 'flex-start'}
-              color="gray.600"
-              _hover={{ bg: 'whiteAlpha.100', color: 'gray.400' }}
-              borderRadius="lg"
-              px={3}
-              py={6}
-              isDisabled
-            >
-              {isSidebarCollapsed ? (
-                <FiFolder size={20} />
-              ) : (
-                <HStack spacing={3}>
-                  <FiFolder size={20} />
-                  <Text fontSize="sm">Archives</Text>
-                </HStack>
-              )}
-            </Button>
-
-            <Box mt="auto" pt={3} borderTop="1px solid" borderColor="whiteAlpha.200">
-              <Button
-                leftIcon={<FiLogOut />}
-                onClick={() => navigate('/dashboard')}
-                size="md"
-                variant="ghost"
-                justifyContent={isSidebarCollapsed ? 'center' : 'flex-start'}
-                color="white"
-                _hover={{ bg: 'whiteAlpha.100', color: 'white' }}
-                borderRadius="lg"
-                px={3}
-                py={6}
-                w="full"
-              >
-                {!isSidebarCollapsed && "Retour dans l'URBEX"}
-              </Button>
-            </Box>
+            {renderFolders(isSidebarCollapsed)}
           </VStack>
         </Box>
 
@@ -2139,7 +2226,7 @@ export default function Retromail() {
                   placeholder="Rechercher dans les emails" 
                   size="md"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => changeSearch(e.target.value)}
                   borderRadius="lg"
                   border="1px"
                   borderColor="gray.300"
@@ -2153,7 +2240,7 @@ export default function Retromail() {
                     aria-label="Effacer"
                     size="sm"
                     variant="ghost"
-                    onClick={() => setSearchQuery('')}
+                    onClick={() => changeSearch('')}
                   />
                 )}
               </HStack>
@@ -2163,11 +2250,18 @@ export default function Retromail() {
               </HStack>
             </Box>
 
+          {listError && (
+            <Alert status="error" flexWrap="wrap" gap={2}>
+              <AlertIcon />
+              <Text flex={1} fontSize="sm">{listError}</Text>
+              <Button size="sm" onClick={() => loadEmails(listRetryOffsetRef.current)}>Réessayer</Button>
+            </Alert>
+          )}
           {loading ? (
             <Center p={6}>
               <Spinner color="rbe.500" />
             </Center>
-          ) : filteredEmails.length === 0 ? (
+          ) : filteredEmails.length === 0 && !listError ? (
             <Center p={6}>
               <VStack spacing={2}>
                 <Text color="gray.600">
@@ -2252,6 +2346,7 @@ export default function Retromail() {
                         size="xs"
                         variant="ghost"
                         colorScheme="red"
+                        isDisabled={updatingEmail}
                         onClick={(event) => {
                           event.stopPropagation();
                           if (isDraft) {
@@ -2324,7 +2419,7 @@ export default function Retromail() {
                     size="sm"
                     variant="ghost"
                     aria-label="Retour a la liste"
-                    onClick={() => setSelectedEmail(null)}
+                    onClick={closeReader}
                   />
                   <Heading size={{ base: "md", md: "lg" }} flex="1" color="gray.800">
                     {selectedEmail.subject || "(Sans objet)"}
@@ -2368,6 +2463,9 @@ export default function Retromail() {
 
               {/* Barre d'actions */}
               <Flex 
+                as="fieldset"
+                disabled={readingEmail || Boolean(readError) || updatingEmail}
+                minW={0}
                 gap={2} 
                 p={3} 
                 bg="gray.50" 
@@ -2404,8 +2502,8 @@ export default function Retromail() {
                       </MenuButton>
                       <MenuList>
                         <MenuItem icon={<FiCornerUpLeft />} onClick={() => openReply(true)}>Répondre à tous</MenuItem>
-                        <MenuItem icon={<FiArchive />} onClick={() => handleMoveEmail(selectedEmail.id, 'ARCHIVE', 'Email archivé')}>Archiver</MenuItem>
-                        <MenuItem icon={<FiInbox />} onClick={() => handleMoveEmail(selectedEmail.id, 'INBOX', 'Email remis dans la boîte de réception')}>Boîte de réception</MenuItem>
+                        <MenuItem isDisabled={activeFolder === 'ARCHIVE' || updatingEmail} icon={<FiArchive />} onClick={() => handleMoveEmail(selectedEmail.id, 'ARCHIVE', 'Email archivé')}>Archiver</MenuItem>
+                        <MenuItem isDisabled={activeFolder === 'INBOX' || updatingEmail} icon={<FiInbox />} onClick={() => handleMoveEmail(selectedEmail.id, 'INBOX', 'Email remis dans la boîte de réception')}>Boîte de réception</MenuItem>
                         <MenuItem icon={<FiMail />} onClick={() => handleSetFlags(selectedEmail.id, { seen: false })}>Marquer comme non lu</MenuItem>
                         <MenuItem icon={<FiStar />} onClick={() => handleSetFlags(selectedEmail.id, { flagged: !selectedEmail.flagged })}>{selectedEmail.flagged ? "Retirer l'étoile" : "Ajouter une étoile"}</MenuItem>
                         <MenuItem icon={<FiTrash2 />} color="red.500" onClick={() => handleDeleteEmail(selectedEmail.id)}>Supprimer</MenuItem>
@@ -2432,12 +2530,14 @@ export default function Retromail() {
                   Répondre à tous
                 </Button>
                 <Button
-                  leftIcon={<FiArchive />}
+                  leftIcon={activeFolder === 'ARCHIVE' ? <FiInbox /> : <FiArchive />}
                   size="sm"
                   variant="outline"
-                  onClick={() => handleMoveEmail(selectedEmail.id, 'ARCHIVE', 'Email archivé')}
+                  onClick={() => activeFolder === 'ARCHIVE'
+                    ? handleMoveEmail(selectedEmail.id, 'INBOX', 'Email remis dans la boîte de réception')
+                    : handleMoveEmail(selectedEmail.id, 'ARCHIVE', 'Email archivé')}
                 >
-                  Archiver
+                  {activeFolder === 'ARCHIVE' ? 'Remettre dans la réception' : 'Archiver'}
                 </Button>
                 <Button
                   leftIcon={<FiMail />}
@@ -2477,6 +2577,19 @@ export default function Retromail() {
               </Flex>
 
               <Box flex="1" minH={0} overflowY="auto" bg="white">
+              {readingEmail ? (
+                <Center p={6} role="status" gap={3}>
+                  <Spinner color="rbe.500" />
+                  <Text>Chargement du message…</Text>
+                </Center>
+              ) : readError ? (
+                <Alert status="error" flexWrap="wrap" gap={2}>
+                  <AlertIcon />
+                  <Text flex={1}>{readError}</Text>
+                  <Button size="sm" onClick={() => handleReadEmail(selectedEmail)}>Réessayer</Button>
+                </Alert>
+              ) : (
+              <>
               {/* Contenu email */}
               <Box p={{ base: 4, md: 6 }} bg="white">
                 {selectedEmail.html ? (
@@ -2597,6 +2710,8 @@ export default function Retromail() {
                       })}
                     </VStack>
                 </Box>
+              )}
+              </>
               )}
               </Box>
             </Flex>
