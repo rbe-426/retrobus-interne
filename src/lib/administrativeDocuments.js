@@ -1,3 +1,17 @@
+export function insuranceFormValues(data) {
+  return {
+    ...(data || {}),
+    dateValidityStart: data?.dateValidityStart?.slice(0, 10) || '',
+    dateValidityEnd: data?.dateValidityEnd?.slice(0, 10) || ''
+  };
+}
+
+export function insuranceStatus(data) {
+  if (data?.isActive) return 'ok';
+  if (data?.dateValidityEnd) return 'expired';
+  return data?.attestationPath ? 'incomplete' : 'missing';
+}
+
 export function readAdministrativePdf(file) {
   return new Promise((resolve, reject) => {
     if (!file?.size || (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf')) {

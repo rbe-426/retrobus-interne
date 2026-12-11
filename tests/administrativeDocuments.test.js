@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { readAdministrativePdf } from '../src/lib/administrativeDocuments.js';
+import { readAdministrativePdf, insuranceFormValues, insuranceStatus } from '../src/lib/administrativeDocuments.js';
+
+test('saved insurance dates are adapted to date inputs without dropping the PDF', () => {
+  const data = { attestationPath: 'JVBERi0xLjQK', dateValidityStart: '2026-01-01T00:00:00.000Z', dateValidityEnd: '2027-01-01T00:00:00.000Z' };
+  const form = insuranceFormValues(data);
+  assert.equal(form.dateValidityStart, '2026-01-01');
+  assert.equal(form.dateValidityEnd, '2027-01-01');
+  assert.equal(form.attestationPath, data.attestationPath);
+  assert.equal(insuranceFormValues(null).dateValidityEnd, '');
+});
+
+test('an imported insurance PDF without dates is incomplete, not missing', () => {
+  assert.equal(insuranceStatus({ attestationPath: 'pdf', dateValidityEnd: null }), 'incomplete');
+  assert.equal(insuranceStatus({ attestationPath: 'pdf', isActive: true }), 'ok');
+  assert.equal(insuranceStatus({ dateValidityEnd: '2025-01-01', isActive: false }), 'expired');
+  assert.equal(insuranceStatus(null), 'missing');
+});
 
 const originalReader = globalThis.FileReader;
 before(() => {

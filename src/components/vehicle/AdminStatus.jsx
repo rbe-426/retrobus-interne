@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box, HStack, VStack, Badge, Tooltip, Text, Icon, useDisclosure, 
   Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalCloseButton, Button,
@@ -7,6 +7,7 @@ import {
 import { CheckCircleIcon, WarningIcon, TimeIcon } from '@chakra-ui/icons';
 import { vehicleAdminAPI } from '../../api/vehicleAdmin';
 import VehicleAdministrationPanel from './AdministrationPanel';
+import { insuranceStatus } from '../../lib/administrativeDocuments';
 
 const CT_APPOINTMENT_WARNING_DAYS = 30;
 
@@ -39,6 +40,16 @@ const VehicleAdminStatus = ({ parc }) => {
   const [loading, setLoading] = useState(true);
   const { isOpen, onOpen, onClose } = useDisclosure();
 
+  const applyAdministration = useCallback(({ cgRes, assRes, ctRes, certRes, certTempRes }) => {
+    setStatus({
+      carteGrise: cgRes?.newCGPath ? 'ok' : cgRes?.oldCGPath && certTempRes?.isActive ? 'tempCert' : 'missing',
+      assurance: insuranceStatus(assRes),
+      controleTechnique: getCtAdministrativeStatus(ctRes?.latestCT, ctRes?.appointmentDate),
+      certificatCession: certRes?.imported ? 'ok' : 'missing',
+      certificatTemporaire: certTempRes?.isActive ? 'ok' : 'missing'
+    });
+  }, []);
+
   useEffect(() => {
     loadStatus();
   }, [parc]);
@@ -54,13 +65,7 @@ const VehicleAdminStatus = ({ parc }) => {
         vehicleAdminAPI.getCertificatTemporaire(parc).catch(() => null)
       ]);
 
-      setStatus({
-        carteGrise: cgRes?.newCGPath ? 'ok' : cgRes?.oldCGPath && certTempRes?.isActive ? 'tempCert' : 'missing',
-        assurance: assRes?.isActive ? 'ok' : assRes?.dateValidityEnd ? 'expired' : 'missing',
-        controleTechnique: getCtAdministrativeStatus(ctRes?.latestCT, ctRes?.appointmentDate),
-        certificatCession: certRes?.imported ? 'ok' : 'missing',
-        certificatTemporaire: certTempRes?.isActive ? 'ok' : 'missing'
-      });
+      applyAdministration({ cgRes, assRes, ctRes, certRes, certTempRes });
     } catch (error) {
       console.error('Error loading vehicle admin status:', error);
     } finally {
@@ -79,12 +84,14 @@ const VehicleAdminStatus = ({ parc }) => {
     const s = status[statusKey];
     if (statusKey === 'carteGrise' && s === 'tempCert') return 'orange';
     if (statusKey === 'controleTechnique' && s === 'warning') return 'orange';
+    if (s === 'incomplete') return 'orange';
     return s === 'ok' ? 'green' : s === 'expired' ? 'red' : 'gray';
   };
 
   const getStatusIcon = (statusKey) => {
     const s = status[statusKey];
     if (statusKey === 'carteGrise' && s === 'tempCert') return '⏳';
+    if (s === 'incomplete') return '⚠️';
     return s === 'ok' ? '✅' : s === 'warning' ? '⚠️' : s === 'expired' ? '❌' : '⭕';
   };
 
@@ -92,6 +99,7 @@ const VehicleAdminStatus = ({ parc }) => {
     const s = status[statusKey];
     if (statusKey === 'carteGrise' && s === 'tempCert') return 'Tempor.';
     if (statusKey === 'controleTechnique' && s === 'warning') return 'Renouvellement prochainement';
+    if (s === 'incomplete') return 'Validité à renseigner';
     return s === 'ok' ? 'À jour' : s === 'warning' ? 'Attn.' : s === 'expired' ? 'Expiré' : 'Manquant';
   };
 
@@ -175,7 +183,7 @@ const VehicleAdminStatus = ({ parc }) => {
             <Divider my={4} />
 
             {/* Formulaires de gestion détaillés */}
-            <VehicleAdministrationPanel parc={parc} />
+            <VehicleAdministrationPanel parc={parc} onLoaded={applyAdministration} />
           </ModalBody>
         </ModalContent>
       </Modal>

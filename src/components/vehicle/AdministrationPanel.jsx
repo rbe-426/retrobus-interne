@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Box, Tabs, TabList, TabPanels, Tab, TabPanel, VStack, HStack, Button, FormControl, FormLabel,
   Input, Textarea, Badge, Alert, AlertIcon, useToast, Spinner, SimpleGrid, Card, CardBody, CardHeader, Heading, Text,
@@ -6,7 +6,7 @@ import {
 } from '@chakra-ui/react';
 import { DeleteIcon, DownloadIcon, EditIcon } from '@chakra-ui/icons';
 import { apiClient } from '../../api/config';
-import { readAdministrativePdf } from '../../lib/administrativeDocuments';
+import { readAdministrativePdf, insuranceFormValues, insuranceStatus } from '../../lib/administrativeDocuments';
 
 function usePdfImport(setForm) {
   const toast = useToast();
@@ -42,7 +42,7 @@ function usePdfImport(setForm) {
   return { reading, readingRef, fileError, handleFileChange };
 }
 
-const VehicleAdministrationPanel = ({ parc }) => {
+const VehicleAdministrationPanel = ({ parc, onLoaded }) => {
   const [carteGrise, setCarteGrise] = useState(null);
   const [assurance, setAssurance] = useState(null);
   const [ct, setControleTechnique] = useState(null);
@@ -51,23 +51,25 @@ const VehicleAdministrationPanel = ({ parc }) => {
   const [certificatTemporaire, setCertificatTemporaire] = useState(null);
   const [echancier, setEchancier] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [tabIndex, setTabIndex] = useState(0);
+  const loadRequestRef = useRef(0);
   const toast = useToast();
 
-  useEffect(() => {
-    loadAdministration();
-  }, [parc]);
-
-  const loadAdministration = async () => {
+  const loadAdministration = useCallback(async () => {
+    const request = ++loadRequestRef.current;
     try {
       setLoading(true);
+      setLoadError('');
       const [cgRes, assRes, ctRes, certRes, certTempRes, echRes] = await Promise.all([
-        apiClient.get(`/vehicles/${parc}/cg`).catch(() => null),
-        apiClient.get(`/vehicles/${parc}/assurance`).catch(() => null),
-        apiClient.get(`/vehicles/${parc}/ct`).catch(() => null),
-        apiClient.get(`/vehicles/${parc}/certificat-cession`).catch(() => null),
-        apiClient.get(`/vehicles/${parc}/certificat-temporaire`).catch(() => null),
-        apiClient.get(`/vehicles/${parc}/echancier`).catch(() => [])
+        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/cg`),
+        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/assurance`),
+        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/ct`),
+        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/certificat-cession`),
+        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/certificat-temporaire`),
+        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/echancier`)
       ]);
+      if (request !== loadRequestRef.current) return;
 
       setCarteGrise(cgRes);
       setAssurance(assRes);
@@ -76,12 +78,21 @@ const VehicleAdministrationPanel = ({ parc }) => {
       setCertificat(certRes);
       setCertificatTemporaire(certTempRes);
       setEchancier(Array.isArray(echRes) ? echRes : []);
+      onLoaded?.({ cgRes, assRes, ctRes, certRes, certTempRes });
     } catch (error) {
+      if (request !== loadRequestRef.current) return;
+      setLoadError(error.message);
       toast({ status: 'error', title: 'Erreur de chargement', description: error.message });
     } finally {
-      setLoading(false);
+      if (request === loadRequestRef.current) setLoading(false);
     }
-  };
+  }, [parc, onLoaded, toast]);
+
+  useEffect(() => {
+    setTabIndex(0);
+    loadAdministration();
+    return () => { loadRequestRef.current += 1; };
+  }, [loadAdministration]);
 
   async function deleteEchancierItem(id) {
     try {
@@ -94,14 +105,21 @@ const VehicleAdministrationPanel = ({ parc }) => {
   }
 
   if (loading) return <Spinner />;
+  if (loadError) return (
+    <Alert status="error">
+      <AlertIcon />
+      <Text flex={1}>Documents indisponibles : {loadError}</Text>
+      <Button size="sm" onClick={loadAdministration}>Réessayer</Button>
+    </Alert>
+  );
 
   return (
     <Box>
-      <Tabs key={parc} variant="enclosed">
+      <Tabs key={parc} index={tabIndex} onChange={setTabIndex} variant="enclosed">
         <TabList>
           <Tab>Cartes Grises</Tab>
           <Tab>Certificat Temporaire {certificatTemporaire?.isActive ? '✅' : '⭕'}</Tab>
-          <Tab>Assurance {assurance?.isActive ? '✅' : '❌'}</Tab>
+          <Tab>Assurance {assurance?.isActive ? '✅' : assurance?.attestationPath ? '⚠️' : '❌'}</Tab>
           <Tab>Contrôle Technique {ct?.ctStatus === 'passed' ? '✅' : '⚠️'}</Tab>
           <Tab>Certificat de Cession {certificat?.imported ? '✅' : '⭕'}</Tab>
           <Tab>Échéancier</Tab>
@@ -132,6 +150,12 @@ const VehicleAdministrationPanel = ({ parc }) => {
           <TabPanel>
             <VStack spacing={4} align="stretch">
               <AssuranceForm parc={parc} data={assurance} onSave={loadAdministration} />
+              {insuranceStatus(assurance) === 'incomplete' && (
+                <Alert status="warning">
+                  <AlertIcon />
+                  Attestation enregistrée. Renseignez les dates de validité pour déterminer si l'assurance est à jour.
+                </Alert>
+              )}
               {assurance?.dateValidityEnd && (
                 <Alert status={assurance.isActive ? 'success' : 'error'}>
                   <AlertIcon />
@@ -384,7 +408,7 @@ const VehicleAdministrationPanel = ({ parc }) => {
 
   function AssuranceForm({ parc, data, onSave }) {
     const toast = useToast();
-    const [form, setForm] = useState(data || {});
+    const [form, setForm] = useState(() => insuranceFormValues(data));
     const [saving, setSaving] = useState(false);
     const { reading, readingRef, fileError, handleFileChange } = usePdfImport(setForm);
 
@@ -392,6 +416,10 @@ const VehicleAdministrationPanel = ({ parc }) => {
       if (readingRef.current || saving) return;
       if (fileError) {
         toast({ status: 'warning', title: "Sélectionnez le PDF de l'attestation." });
+        return;
+      }
+      if (!form.attestationPath && !form.dateValidityStart && !form.dateValidityEnd && !form.notes?.trim()) {
+        toast({ status: 'warning', title: 'Ajoutez une attestation ou renseignez les informations de l’assurance.' });
         return;
       }
       try {
@@ -421,6 +449,44 @@ const VehicleAdministrationPanel = ({ parc }) => {
                 isDisabled={reading || saving}
                 onChange={(event) => handleFileChange(event, 'attestationPath')}
               />
+              {data?.attestationPath && (
+                <HStack mt={2} wrap="wrap">
+                  <Badge colorScheme="green">PDF enregistré</Badge>
+                  <Button size="sm" variant="outline" leftIcon={<DownloadIcon />}
+                    onClick={() => {
+                      let objectUrl;
+                      try {
+                        const stored = data.attestationPath;
+                        let href;
+                        if (/^https?:\/\//i.test(stored)) href = stored;
+                        else if (/^\/uploads\//.test(stored)) href = `${apiClient.baseURL}${stored}`;
+                        else {
+                          const base64 = stored.startsWith('data:') ? stored.split(',')[1] : stored;
+                          const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+                          objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+                          href = objectUrl;
+                        }
+                        const link = document.createElement('a');
+                        link.href = href;
+                        link.download = `assurance-${parc}.pdf`;
+                        link.target = '_blank';
+                        link.rel = 'noopener noreferrer';
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                      } catch (error) {
+                        toast({ status: 'error', title: 'Téléchargement impossible', description: error.message });
+                      } finally {
+                        if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+                      }
+                    }}>
+                    Télécharger l’attestation
+                  </Button>
+                </HStack>
+              )}
+              <Text fontSize="xs" color="gray.600" mt={1}>
+                Choisir un fichier remplace le PDF enregistré. Les dates de validité sont à renseigner ci-dessous.
+              </Text>
             </FormControl>
 
             <HStack spacing={4} w="full">
