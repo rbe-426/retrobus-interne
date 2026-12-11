@@ -1,12 +1,13 @@
 // Service Worker pour RétroBus Essonne PWA
-const CACHE_NAME = 'retrobus-essonne-v4';
+const CACHE_NAME = 'retrobus-essonne-v5';
 const urlsToCache = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/icons/icon-192.svg',
-  '/icons/icone-512.svg',
-  '/icons/icon-maskable-512.svg'
+  '/icons/urbex-192.png',
+  '/icons/urbex-512.png',
+  '/icons/urbex-maskable-512.png',
+  '/icons/urbex-180.png'
 ];
 
 // Installation du Service Worker

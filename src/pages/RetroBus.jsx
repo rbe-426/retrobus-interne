@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   Box, Heading, Text, SimpleGrid, Stat, StatLabel, StatNumber, Card, CardBody,
   Tabs, TabList, TabPanels, Tab, TabPanel, useToast, Spinner, HStack, VStack,
@@ -17,11 +17,6 @@ import VehicleAdminStatus from '../components/vehicle/AdminStatus.jsx';
 import { useNavigate } from "react-router-dom";
 import { TriangleErrorIcon } from '../components/icons';
 import { useUser } from '../context/UserContext';
-  const { user, matricule } = useUser();
-  const canManageVehicles = [matricule, user?.username, user?.email]
-    .filter(Boolean)
-    .map((value) => String(value).trim().toLowerCase())
-    .some((identity) => ['w.belaidi', 'belaidiw91@gmail.com', 'w.belaidi@retrobus-essonne.fr'].includes(identity));
 
 function EtatBadge({ etat }) {
   const colorMap = {
@@ -40,10 +35,11 @@ function EtatBadge({ etat }) {
 
 const normalizeParcKey = (value) => String(value || '').trim().toUpperCase();
 
-const readFileAsDataUrl = (file) => new Promise((resolve) => {
+const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve(reader.result);
-  reader.onerror = () => resolve(null);
+  reader.onerror = () => reject(new Error(`Lecture impossible : ${file.name}`));
+  reader.onabort = () => reject(new Error(`Lecture annulée : ${file.name}`));
   reader.readAsDataURL(file);
 });
 
@@ -60,6 +56,11 @@ const getStoredFileHref = (file) => file?.dataUrl || file?.url || file?.href || 
 const isImageFile = (file) => String(file?.type || '').startsWith('image/') || /^data:image\//.test(String(file?.dataUrl || ''));
 
 function ProcessParcFilePreview({ file, fallbackName }) {
+  const { user, matricule } = useUser();
+  const canManageVehicles = [matricule, user?.username, user?.email]
+    .filter(Boolean)
+    .map((value) => String(value).trim().toLowerCase())
+    .some((identity) => ['w.belaidi', 'belaidiw91@gmail.com', 'w.belaidi@retrobus-essonne.fr'].includes(identity));
   const href = getStoredFileHref(file);
   const fileName = file?.name || fallbackName || 'Fichier';
 
@@ -172,6 +173,16 @@ function MaintenanceTab({ vehicles, apiClient }) {
   const [schedule, setSchedule] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const requestRef = useRef(0);
+  const selectedVehicleRef = useRef(null);
+  const savingRef = useRef(false);
+
+  useEffect(() => () => {
+    requestRef.current += 1;
+    selectedVehicleRef.current = null;
+  }, []);
   
   // Modal for new maintenance
   const [showAddMaintenance, setShowAddMaintenance] = useState(false);
@@ -193,77 +204,97 @@ function MaintenanceTab({ vehicles, apiClient }) {
     description: '',
     frequency: 'yearly',
     priority: 'medium',
+    plannedDate: '',
     notes: ''
   });
 
   const loadMaintenanceData = async (parc) => {
+    const request = ++requestRef.current;
     try {
       setLoading(true);
+      setLoadError('');
       const [maintenanceData, scheduleData, summaryData] = await Promise.all([
-        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/maintenance`).catch(() => []),
-        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/service-schedule`).catch(() => []),
-        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/maintenance-summary`).catch(() => null)
+        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/maintenance`),
+        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/service-schedule`),
+        apiClient.get(`/vehicles/${encodeURIComponent(parc)}/maintenance-summary`)
       ]);
-
-      setMaintenance(Array.isArray(maintenanceData) ? maintenanceData : []);
-      setSchedule(Array.isArray(scheduleData) ? scheduleData : []);
+      if (request !== requestRef.current) return;
+      if (!Array.isArray(maintenanceData) || !Array.isArray(scheduleData)) {
+        throw new Error("Format des données d'entretien invalide");
+      }
+      setMaintenance(maintenanceData);
+      setSchedule(scheduleData);
       setSummary(summaryData);
     } catch (e) {
+      if (request !== requestRef.current) return;
       console.error('Error loading maintenance data:', e);
-      // Ne pas afficher de toast d'erreur si les endpoints n'existent pas encore
+      setLoadError(e.message || "Impossible de charger l'entretien");
       setMaintenance([]);
       setSchedule([]);
       setSummary(null);
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   };
 
   const handleVehicleSelect = (v) => {
     const parc = v.parc || v.id || v.slug;
+    selectedVehicleRef.current = parc;
     setSelectedVehicle(parc);
     loadMaintenanceData(parc);
   };
 
   const handleAddMaintenance = async () => {
-    if (!selectedVehicle || !maintenanceForm.type || !maintenanceForm.description) {
+    if (savingRef.current) return;
+    if (!selectedVehicle || !maintenanceForm.type || !maintenanceForm.description.trim()) {
       toast({ status: 'warning', title: 'Formulaire incomplet' });
       return;
     }
 
+    savingRef.current = true;
+    setSaving(true);
     try {
-      const response = await apiClient.post(
+      await apiClient.post(
         `/vehicles/${encodeURIComponent(selectedVehicle)}/maintenance`,
         maintenanceForm
       );
-      setMaintenance([response, ...maintenance]);
+      if (selectedVehicleRef.current !== selectedVehicle) return;
       setMaintenanceForm({ type: 'other', description: '', cost: '', mileage: '', performedBy: '', location: '', status: 'completed', notes: '' });
       setShowAddMaintenance(false);
       toast({ status: 'success', title: 'Entretien ajouté' });
       await loadMaintenanceData(selectedVehicle);
     } catch (e) {
       toast({ status: 'error', title: 'Erreur', description: e.message });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
   const handleAddSchedule = async () => {
-    if (!selectedVehicle || !scheduleForm.serviceType) {
-      toast({ status: 'warning', title: 'Formulaire incomplet' });
+    if (savingRef.current) return;
+    if (!selectedVehicle || !scheduleForm.serviceType || !scheduleForm.plannedDate) {
+      toast({ status: 'warning', title: 'Formulaire incomplet', description: 'Choisissez un type de service et une date prévue.' });
       return;
     }
 
+    savingRef.current = true;
+    setSaving(true);
     try {
-      const response = await apiClient.post(
+      await apiClient.post(
         `/vehicles/${encodeURIComponent(selectedVehicle)}/service-schedule`,
         scheduleForm
       );
-      setSchedule([response, ...schedule]);
-      setScheduleForm({ serviceType: 'oil_change', description: '', frequency: 'yearly', priority: 'medium', notes: '' });
+      if (selectedVehicleRef.current !== selectedVehicle) return;
+      setScheduleForm({ serviceType: 'oil_change', description: '', frequency: 'yearly', priority: 'medium', plannedDate: '', notes: '' });
       setShowAddSchedule(false);
       toast({ status: 'success', title: 'Tâche programmée' });
       await loadMaintenanceData(selectedVehicle);
     } catch (e) {
       toast({ status: 'error', title: 'Erreur', description: e.message });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -320,7 +351,11 @@ function MaintenanceTab({ vehicles, apiClient }) {
           <FiTool />
           <Heading size="sm">Entretien - {selectedVehicle}</Heading>
         </HStack>
-        <Button size="sm" variant="outline" onClick={() => setSelectedVehicle(null)}>
+        <Button size="sm" variant="outline" isDisabled={saving} onClick={() => {
+          requestRef.current += 1;
+          selectedVehicleRef.current = null;
+          setSelectedVehicle(null);
+        }}>
           ← Retour
         </Button>
       </HStack>
@@ -330,6 +365,12 @@ function MaintenanceTab({ vehicles, apiClient }) {
           <Spinner size="sm" />
           <Text>Chargement...</Text>
         </HStack>
+      ) : loadError ? (
+        <Alert status="error" flexWrap="wrap" gap={3}>
+          <AlertIcon />
+          <Text flex={1}>{loadError}</Text>
+          <Button size="sm" onClick={() => loadMaintenanceData(selectedVehicle)}>Réessayer</Button>
+        </Alert>
       ) : (
         <>
           {/* Summary Stats */}
@@ -426,7 +467,7 @@ function MaintenanceTab({ vehicles, apiClient }) {
                 </VStack>
 
                 {/* Add Maintenance Modal */}
-                <Modal isOpen={showAddMaintenance} onClose={() => setShowAddMaintenance(false)}>
+                <Modal isOpen={showAddMaintenance} onClose={() => { if (!saving) setShowAddMaintenance(false); }}>
                   <ModalOverlay />
                   <ModalContent>
                     <ModalHeader>Ajouter un entretien</ModalHeader>
@@ -510,8 +551,8 @@ function MaintenanceTab({ vehicles, apiClient }) {
                       </VStack>
                     </ModalBody>
                     <ModalFooter>
-                      <Button mr={3} onClick={() => setShowAddMaintenance(false)} variant="ghost">Annuler</Button>
-                      <Button colorScheme="green" onClick={handleAddMaintenance}>Ajouter</Button>
+                      <Button mr={3} onClick={() => setShowAddMaintenance(false)} variant="ghost" isDisabled={saving}>Annuler</Button>
+                      <Button colorScheme="green" onClick={handleAddMaintenance} isLoading={saving}>Ajouter</Button>
                     </ModalFooter>
                   </ModalContent>
                 </Modal>
@@ -561,13 +602,18 @@ function MaintenanceTab({ vehicles, apiClient }) {
                 </VStack>
 
                 {/* Add Schedule Modal */}
-                <Modal isOpen={showAddSchedule} onClose={() => setShowAddSchedule(false)}>
+                <Modal isOpen={showAddSchedule} onClose={() => { if (!saving) setShowAddSchedule(false); }}>
                   <ModalOverlay />
                   <ModalContent>
                     <ModalHeader>Programmer une maintenance</ModalHeader>
                     <ModalCloseButton />
                     <ModalBody>
                       <VStack spacing={3}>
+                        <Box w="full">
+                          <FormLabel>Date prévue *</FormLabel>
+                          <Input type="date" aria-label="Date prévue" value={scheduleForm.plannedDate}
+                            onChange={(event) => setScheduleForm({ ...scheduleForm, plannedDate: event.target.value })} />
+                        </Box>
                         <Box w="full">
                           <FormLabel>Type de service *</FormLabel>
                           <select
@@ -622,8 +668,8 @@ function MaintenanceTab({ vehicles, apiClient }) {
                       </VStack>
                     </ModalBody>
                     <ModalFooter>
-                      <Button mr={3} onClick={() => setShowAddSchedule(false)} variant="ghost">Annuler</Button>
-                      <Button colorScheme="blue" onClick={handleAddSchedule}>Programmer</Button>
+                      <Button mr={3} onClick={() => setShowAddSchedule(false)} variant="ghost" isDisabled={saving}>Annuler</Button>
+                      <Button colorScheme="blue" onClick={handleAddSchedule} isLoading={saving}>Programmer</Button>
                     </ModalFooter>
                   </ModalContent>
                 </Modal>
@@ -643,9 +689,15 @@ export default function RetroBus() {
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusByParc, setStatusByParc] = useState({});
+  const [loadingStatuses, setLoadingStatuses] = useState(false);
   const [usagesData, setUsagesData] = useState({});
+  const [usageErrors, setUsageErrors] = useState([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const usagesRequestRef = useRef(0);
   const [loadingUsages, setLoadingUsages] = useState(false);
   const [processParcOpen, setProcessParcOpen] = useState(false);
+  const [processParcSaving, setProcessParcSaving] = useState(false);
+  const processParcBusyRef = useRef(false);
   const [processParcStep, setProcessParcStep] = useState('choice');
   const [processParcTcInfosUrl, setProcessParcTcInfosUrl] = useState('');
   const [processParcTcInfosLoading, setProcessParcTcInfosLoading] = useState(false);
@@ -815,6 +867,13 @@ export default function RetroBus() {
   }, [loadProcessParcProjects]);
 
   const createProcessParcProject = async () => {
+    if (processParcBusyRef.current) return;
+    if (!processParcInternalProjectName.trim() || !processParcInternalFleetNumber.trim()) {
+      toast({ status: 'warning', title: 'Nom du projet et numéro de parc requis' });
+      return;
+    }
+    processParcBusyRef.current = true;
+    setProcessParcSaving(true);
     const draftProject = {
       id: `parc-${Date.now()}`,
       name: processParcInternalProjectName.trim(),
@@ -836,6 +895,9 @@ export default function RetroBus() {
       toast({ status: 'success', title: 'Projet de préservation créé', description: project.name });
     } catch (error) {
       toast({ status: 'error', title: 'Création Process PARC impossible', description: error.message });
+    } finally {
+      processParcBusyRef.current = false;
+      setProcessParcSaving(false);
     }
   };
 
@@ -860,13 +922,12 @@ export default function RetroBus() {
     setProcessParcProjectDetailStep('recap');
   };
 
-  const updateProcessParcProject = (updatedProject) => {
-    setProcessParcOpenedProject(updatedProject);
-    setProcessParcCreatedProject((prev) => prev?.id === updatedProject.id ? updatedProject : prev);
-    setProcessParcProjects((prev) => prev.map((project) => project.id === updatedProject.id ? updatedProject : project));
-    apiClient.put(`/api/process-parc/projects/${encodeURIComponent(updatedProject.id)}`, updatedProject).catch((error) => {
-      toast({ status: 'error', title: 'Sauvegarde Process PARC impossible', description: error.message });
-    });
+  const updateProcessParcProject = async (updatedProject) => {
+    const savedProject = await apiClient.put(`/api/process-parc/projects/${encodeURIComponent(updatedProject.id)}`, updatedProject);
+    if (savedProject?.id !== updatedProject.id) throw new Error('Confirmation de sauvegarde Process PARC invalide');
+    setProcessParcOpenedProject((prev) => prev?.id === savedProject.id ? savedProject : prev);
+    setProcessParcCreatedProject((prev) => prev?.id === savedProject.id ? savedProject : prev);
+    setProcessParcProjects((prev) => prev.map((project) => project.id === savedProject.id ? savedProject : project));
   };
 
   useEffect(() => {
@@ -943,22 +1004,42 @@ export default function RetroBus() {
   }, [reloadVehicles, toast]);
 
   const addProcessParcFiles = async (type, files) => {
-    if (!processParcOpenedProject || !files?.length) return;
+    if (!processParcOpenedProject || !files?.length || processParcBusyRef.current) return;
+    processParcBusyRef.current = true;
+    setProcessParcSaving(true);
+    try {
+      const field = type === 'mail' ? 'mailCaptures' : 'documents';
+      const additions = await Promise.all(Array.from(files).map((file) => buildStoredFile(file, field)));
+      await updateProcessParcProject({
+        ...processParcOpenedProject,
+        [field]: [...(processParcOpenedProject[field] || []), ...additions]
+      });
+      toast({
+        status: 'success',
+        title: type === 'mail' ? 'Capture(s) de mail ajoutée(s)' : 'Document(s) ajouté(s)',
+        description: `${additions.length} fichier(s)`
+      });
+    } catch (error) {
+      toast({ status: 'error', title: 'Ajout de fichiers impossible', description: error.message });
+    } finally {
+      processParcBusyRef.current = false;
+      setProcessParcSaving(false);
+    }
+  };
 
-    const field = type === 'mail' ? 'mailCaptures' : 'documents';
-    const additions = await Promise.all(Array.from(files).map((file) => buildStoredFile(file, field)));
-
-    const updatedProject = {
-      ...processParcOpenedProject,
-      [field]: [...(processParcOpenedProject[field] || []), ...additions]
-    };
-
-    updateProcessParcProject(updatedProject);
-    toast({
-      status: 'success',
-      title: type === 'mail' ? 'Capture(s) de mail ajoutée(s)' : 'Document(s) ajouté(s)',
-      description: `${additions.length} fichier(s)`
-    });
+  const addReminderFiles = async (field, files) => {
+    if (!files.length || processParcBusyRef.current) return;
+    processParcBusyRef.current = true;
+    setProcessParcSaving(true);
+    try {
+      const additions = await Promise.all(files.map((file) => buildStoredFile(file, `relance-${field}`)));
+      setProcessParcReminderForm((prev) => ({ ...prev, [field]: [...prev[field], ...additions] }));
+    } catch (error) {
+      toast({ status: 'error', title: 'Lecture des fichiers impossible', description: error.message });
+    } finally {
+      processParcBusyRef.current = false;
+      setProcessParcSaving(false);
+    }
   };
 
   const openProcessParcRepatriementTab = () => {
@@ -1262,8 +1343,8 @@ export default function RetroBus() {
     child.document.close();
   };
 
-  const addProcessParcReminder = () => {
-    if (!processParcOpenedProject) return;
+  const addProcessParcReminder = async () => {
+    if (!processParcOpenedProject || processParcBusyRef.current) return;
 
     const reminderId = `relance-${Date.now()}`;
     const withReminderSource = (files = [], type) => files.map((file) => ({
@@ -1308,13 +1389,23 @@ export default function RetroBus() {
       reminders: [...(processParcOpenedProject.reminders || []), reminder]
     };
 
-    updateProcessParcProject(updatedProject);
-    setProcessParcReminderForm({ rank: '', date: '', contact: '', identity: '', documents: [], mailCaptures: [] });
-    setProcessParcReminderOpen(false);
-    toast({ status: 'success', title: 'Relance ajoutée', description: `${reminder.rank} - ${reminder.identity}` });
+    processParcBusyRef.current = true;
+    setProcessParcSaving(true);
+    try {
+      await updateProcessParcProject(updatedProject);
+      setProcessParcReminderForm({ rank: '', date: '', contact: '', identity: '', documents: [], mailCaptures: [] });
+      setProcessParcReminderOpen(false);
+      toast({ status: 'success', title: 'Relance ajoutée', description: `${reminder.rank} - ${reminder.identity}` });
+    } catch (error) {
+      toast({ status: 'error', title: 'Relance non enregistrée', description: error.message });
+    } finally {
+      processParcBusyRef.current = false;
+      setProcessParcSaving(false);
+    }
   };
 
   const resetProcessParcModal = () => {
+    if (processParcBusyRef.current) return;
     setProcessParcOpen(false);
     setProcessParcStep('choice');
     setProcessParcTcInfosUrl('');
@@ -1439,12 +1530,16 @@ export default function RetroBus() {
 
   // Charger l'état de pointage (actif) pour chaque véhicule - OPTIMISÉ
   useEffect(() => {
-    if (!vehicles || vehicles.length === 0) return;
+    setStatusByParc({});
+    if (!vehicles || vehicles.length === 0) {
+      setLoadingStatuses(false);
+      return;
+    }
     let cancelled = false;
+    setLoadingStatuses(true);
     
     const loadStatuses = async () => {
-      const slice = vehicles.slice(0, 24);
-      const validVehicles = slice.filter(v => v.parc || v.id || v.slug);
+      const validVehicles = vehicles.filter(v => v.parc || v.id || v.slug);
       
       try {
         // Batch les appels avec limite de concurrence
@@ -1461,7 +1556,8 @@ export default function RetroBus() {
             
             if (cancelled) return;
             
-            const active = Array.isArray(usages) ? usages.find(u => !u.endedAt) : null;
+            if (!Array.isArray(usages)) throw new Error('Format des pointages invalide');
+            const active = usages.find(u => !u.endedAt);
             setStatusByParc(prev => ({
               ...prev,
               [parc]: active ? { active: true, startedAt: active.startedAt, conducteur: active.conducteur } : { active: false }
@@ -1469,7 +1565,7 @@ export default function RetroBus() {
           } catch (e) {
             if (cancelled) return;
             console.warn(`⚠️ Error loading status for ${parc}:`, e.message);
-            setStatusByParc(prev => ({ ...prev, [parc]: { active: false } }));
+            setStatusByParc(prev => ({ ...prev, [parc]: { error: true } }));
           }
         });
         
@@ -1477,6 +1573,8 @@ export default function RetroBus() {
         await batchAPICall(statusCalls, 8);
       } catch (error) {
         console.error('❌ Error in loadStatuses:', error);
+      } finally {
+        if (!cancelled) setLoadingStatuses(false);
       }
     };
     
@@ -1487,12 +1585,23 @@ export default function RetroBus() {
     return () => { cancelled = true; };
   }, [vehicles]);
 
+  useEffect(() => {
+    usagesRequestRef.current += 1;
+    setUsagesData({});
+    setUsageErrors([]);
+    setHistoryLoaded(false);
+    setLoadingUsages(false);
+    return () => { usagesRequestRef.current += 1; };
+  }, [vehicles]);
+
   // Charger l'historique des usages pour tous les véhicules - OPTIMISÉ
   const loadAllUsages = useCallback(async () => {
-    if (!vehicles || vehicles.length === 0) return;
+    const request = ++usagesRequestRef.current;
     setLoadingUsages(true);
+    setUsageErrors([]);
     try {
       const usagesMap = {};
+      const failedParcs = [];
       const validVehicles = vehicles.filter(v => v.parc || v.id || v.slug);
       
       // Batch les appels avec limite de concurrence
@@ -1500,27 +1609,32 @@ export default function RetroBus() {
         const parc = v.parc || v.id || v.slug;
         try {
           const cacheKey = `usages-history-${parc}`;
+          apiCache.delete(cacheKey);
           const usages = await cachedAPICall(
             cacheKey,
             () => apiClient.get(`/vehicles/${encodeURIComponent(parc)}/usages`),
             5 * 60 * 1000 // Cache 5 minutes pour l'historique
           );
-          usagesMap[parc] = Array.isArray(usages) ? usages : [];
+          if (!Array.isArray(usages)) throw new Error("Format de l'historique invalide");
+          usagesMap[parc] = usages;
         } catch (e) {
           console.warn(`⚠️ Error loading usages for ${parc}:`, e.message);
-          usagesMap[parc] = [];
+          failedParcs.push(parc);
         }
       });
       
       // Limiter à 10 requêtes simultanées
       await batchAPICall(usageCalls, 10);
       
+      if (request !== usagesRequestRef.current) return;
       setUsagesData(usagesMap);
+      setUsageErrors(failedParcs);
+      setHistoryLoaded(true);
     } catch (error) {
       console.error('❌ Erreur chargement usages global:', error);
       toast({ status: 'error', title: 'Erreur', description: 'Impossible de charger l\'historique' });
     } finally {
-      setLoadingUsages(false);
+      if (request === usagesRequestRef.current) setLoadingUsages(false);
     }
   }, [vehicles, toast]);
 
@@ -1536,7 +1650,7 @@ export default function RetroBus() {
             console.warn('⚠️ Vehicle without parc/id/slug:', v);
             return null;
           }
-          const status = statusByParc[parc] || { active: false };
+          const status = statusByParc[parc];
           
           // Parser les caractéristiques depuis l'API
           let caracteristiques = [];
@@ -1687,7 +1801,11 @@ export default function RetroBus() {
                   </Box>
 
                   {/* Statut pointage */}
-                  {status.active ? (
+                  {!status || status.error ? (
+                    <Tag colorScheme="gray" size="sm">
+                      <TagLabel>{status?.error ? 'Pointage indisponible' : 'Vérification du pointage…'}</TagLabel>
+                    </Tag>
+                  ) : status.active ? (
                     <Tag colorScheme="purple" size="sm" w="full" justifyContent="center">
                       <TagLeftIcon as={FiClock} />
                       <TagLabel>Pointage en cours</TagLabel>
@@ -1820,7 +1938,7 @@ export default function RetroBus() {
         })}
       </SimpleGrid>
     );
-  }, [vehicles, processParcProjects, navigate, statusByParc, criticalAlerts]);
+  }, [vehicles, processParcProjects, navigate, statusByParc, criticalAlerts, openLifecycleModal]);
 
   // Render functions for workspace sections
   const renderVehiclesSection = () => (
@@ -1870,13 +1988,25 @@ export default function RetroBus() {
           <Spinner size="sm" />
           <Text>Chargement de l'historique...</Text>
         </HStack>
-      ) : Object.keys(usagesData).length === 0 ? (
+      ) : !historyLoaded ? (
         <Alert status="info">
           <AlertIcon />
           Cliquez sur "Charger" pour afficher l'historique des usages
         </Alert>
       ) : (
         <VStack align="stretch" w="full" spacing={4}>
+          {usageErrors.length > 0 && (
+            <Alert status="error">
+              <AlertIcon />
+              Historique indisponible pour : {usageErrors.join(', ')}. Réessayez le chargement.
+            </Alert>
+          )}
+          {!Object.values(usagesData).some(usages => usages.some(usage => usage.endedAt)) && (
+            <Alert status="info">
+              <AlertIcon />
+              {usageErrors.length ? 'Aucun usage terminé dans les historiques disponibles.' : 'Aucun usage terminé enregistré.'}
+            </Alert>
+          )}
           {vehicles.map((v) => {
             const parc = v.parc || v.id || v.slug;
             const usages = usagesData[parc] || [];
@@ -1963,7 +2093,7 @@ export default function RetroBus() {
         <Card variant="outline">
           <CardBody>
             <Stat>
-              <StatLabel>Dossiers en cours</StatLabel>
+              <StatLabel>Total des dossiers</StatLabel>
               <StatNumber>{processParcProjects.length}</StatNumber>
             </Stat>
           </CardBody>
@@ -1971,16 +2101,16 @@ export default function RetroBus() {
         <Card variant="outline">
           <CardBody>
             <Stat>
-              <StatLabel>À compléter</StatLabel>
-              <StatNumber>0</StatNumber>
+              <StatLabel>En préservation</StatLabel>
+              <StatNumber>{processParcProjects.filter(project => project.status !== 'overview').length}</StatNumber>
             </Stat>
           </CardBody>
         </Card>
         <Card variant="outline">
           <CardBody>
             <Stat>
-              <StatLabel>Prêts à intégrer</StatLabel>
-              <StatNumber>0</StatNumber>
+              <StatLabel>Intégrés au parc</StatLabel>
+              <StatNumber>{processParcProjects.filter(project => project.status === 'overview').length}</StatNumber>
             </Stat>
           </CardBody>
         </Card>
@@ -2114,13 +2244,23 @@ export default function RetroBus() {
         <Heading size="sm">Pointages actifs</Heading>
       </HStack>
 
-      {vehicles.filter(v => {
+      {Object.values(statusByParc).some(status => status.error) && (
+        <Alert status="error">
+          <AlertIcon />
+          Pointages indisponibles pour : {Object.entries(statusByParc).filter(([, status]) => status.error).map(([parc]) => parc).join(', ')}.
+        </Alert>
+      )}
+      {loadingStatuses ? (
+        <HStack><Spinner size="sm" /><Text>Vérification des pointages…</Text></HStack>
+      ) : vehicles.filter(v => {
         const parc = v.parc || v.id || v.slug;
         return statusByParc[parc]?.active;
       }).length === 0 ? (
         <Alert status="info">
           <AlertIcon />
-          Aucun pointage en cours actuellement
+          {Object.values(statusByParc).some(status => status.error)
+            ? 'Aucun pointage actif confirmé pour les véhicules vérifiés.'
+            : 'Aucun pointage en cours actuellement'}
         </Alert>
       ) : (
         <SimpleGrid columns={{ base: 1, md: 2 }} gap={4} w="full">
@@ -2308,8 +2448,8 @@ export default function RetroBus() {
               </Text>
             </VStack>
           </ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
+          <ModalCloseButton isDisabled={processParcSaving} />
+          <ModalBody as="fieldset" disabled={processParcSaving}>
             <VStack align="stretch" spacing={6} py={4} maxW="1100px" mx="auto">
               {processParcStep === 'project-detail' && processParcOpenedProject ? (
               <VStack align="stretch" spacing={5}>
@@ -2422,6 +2562,7 @@ export default function RetroBus() {
                           <Input
                             type="file"
                             multiple
+                            isDisabled={processParcSaving}
                             accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
                             onChange={(event) => {
                               addProcessParcFiles('document', event.target.files);
@@ -2461,6 +2602,7 @@ export default function RetroBus() {
                           <Input
                             type="file"
                             multiple
+                            isDisabled={processParcSaving}
                             accept="image/*,.pdf"
                             onChange={(event) => {
                               addProcessParcFiles('mail', event.target.files);
@@ -2972,7 +3114,7 @@ export default function RetroBus() {
             </VStack>
           </ModalBody>
           <ModalFooter>
-            <HStack w="full" justify="space-between">
+            <HStack as="fieldset" disabled={processParcSaving} w="full" justify="space-between">
               {processParcStep !== 'choice' ? (
                 <Button
                   variant="outline"
@@ -3019,7 +3161,7 @@ export default function RetroBus() {
                   </Button>
                 )}
                 {processParcCanCreateProject && (
-                  <Button colorScheme="green" onClick={createProcessParcProject}>
+                  <Button colorScheme="green" onClick={createProcessParcProject} isLoading={processParcSaving}>
                     Créer le projet de préservation
                   </Button>
                 )}
@@ -3033,20 +3175,20 @@ export default function RetroBus() {
                     Suivant
                   </Button>
                 )}
-                <Button variant="ghost" onClick={resetProcessParcModal}>Fermer</Button>
+                <Button variant="ghost" onClick={resetProcessParcModal} isDisabled={processParcSaving}>Fermer</Button>
               </HStack>
             </HStack>
           </ModalFooter>
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={processParcReminderOpen} onClose={() => setProcessParcReminderOpen(false)} size="lg">
+      <Modal isOpen={processParcReminderOpen} onClose={() => { if (!processParcBusyRef.current) setProcessParcReminderOpen(false); }} size="lg">
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>Ajouter une relance</ModalHeader>
-          <ModalCloseButton />
+          <ModalCloseButton isDisabled={processParcSaving} />
           <ModalBody>
-            <VStack align="stretch" spacing={4}>
+            <VStack as="fieldset" disabled={processParcSaving} align="stretch" spacing={4}>
               <Box>
                 <FormLabel>Nombre de relance</FormLabel>
                 <Input
@@ -3085,9 +3227,9 @@ export default function RetroBus() {
                   type="file"
                   multiple
                   accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
-                  onChange={async (event) => {
-                    const additions = await Promise.all(Array.from(event.target.files || []).map((file) => buildStoredFile(file, 'relance-doc')));
-                    setProcessParcReminderForm((prev) => ({ ...prev, documents: [...prev.documents, ...additions] }));
+                  isDisabled={processParcSaving}
+                  onChange={(event) => {
+                    addReminderFiles('documents', Array.from(event.target.files || []));
                     event.target.value = '';
                   }}
                 />
@@ -3105,9 +3247,9 @@ export default function RetroBus() {
                   type="file"
                   multiple
                   accept="image/*,.pdf"
-                  onChange={async (event) => {
-                    const additions = await Promise.all(Array.from(event.target.files || []).map((file) => buildStoredFile(file, 'relance-mail')));
-                    setProcessParcReminderForm((prev) => ({ ...prev, mailCaptures: [...prev.mailCaptures, ...additions] }));
+                  isDisabled={processParcSaving}
+                  onChange={(event) => {
+                    addReminderFiles('mailCaptures', Array.from(event.target.files || []));
                     event.target.value = '';
                   }}
                 />
@@ -3122,10 +3264,11 @@ export default function RetroBus() {
             </VStack>
           </ModalBody>
           <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={() => setProcessParcReminderOpen(false)}>Annuler</Button>
+            <Button variant="ghost" mr={3} isDisabled={processParcSaving} onClick={() => setProcessParcReminderOpen(false)}>Annuler</Button>
             <Button
               colorScheme="rbe"
               onClick={addProcessParcReminder}
+              isLoading={processParcSaving}
               isDisabled={!processParcReminderForm.rank.trim() || !processParcReminderForm.date || !processParcReminderForm.contact.trim() || !processParcReminderForm.identity.trim()}
             >
               Ajouter la relance
