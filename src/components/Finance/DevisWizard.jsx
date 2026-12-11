@@ -281,6 +281,7 @@ export default function DevisWizard({
       label: v ? [v.parc, [v.marque, v.modele].filter(Boolean).join(' '), v.immat].filter(Boolean).join(' – ') : ''
     });
     applyVehicleReading(v);
+    setTrip({ tankCapacity: 0, consumption: 0 });
   };
 
   const handleDates = (field, value) => {

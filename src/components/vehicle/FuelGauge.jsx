@@ -11,6 +11,7 @@ export default function FuelGauge({ value, onChange, isDisabled = false }) {
         aria-label="Niveau de gasoil"
         value={value ?? 0}
         onChange={onChange}
+        onChangeEnd={onChange}
         min={0}
         max={100}
         step={1}
