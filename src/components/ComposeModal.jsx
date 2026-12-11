@@ -38,6 +38,7 @@ const normalizeContactSearch = (value) => String(value || '')
   .toLocaleLowerCase('fr-FR');
 
 function RecipientField({ value, onChange, placeholder, ariaLabel, contacts = [] }) {
+  const inputRef = useRef(null);
   const [pendingRecipient, setPendingRecipient] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const recipients = useMemo(() => parseRecipients(value), [value]);
@@ -67,7 +68,7 @@ function RecipientField({ value, onChange, placeholder, ariaLabel, contacts = []
 
   const addRecipient = useCallback((recipient = candidate) => {
     const nextRecipient = recipient.trim();
-    if (!EMAIL_PATTERN.test(nextRecipient)) return;
+    if (!nextRecipient) return;
     if (!normalizedRecipients.has(nextRecipient.toLocaleLowerCase('fr-FR'))) {
       emitRecipients([...recipients, nextRecipient]);
     }
@@ -78,35 +79,36 @@ function RecipientField({ value, onChange, placeholder, ariaLabel, contacts = []
     emitRecipients(recipients.filter((recipient) => recipient !== recipientToRemove));
   }, [emitRecipients, recipients]);
 
+  const commitRecipients = useCallback((text) => {
+    const known = new Set(normalizedRecipients);
+    const added = parseRecipients(text).filter((recipient) => {
+      const key = recipient.toLocaleLowerCase('fr-FR');
+      if (known.has(key)) return false;
+      known.add(key);
+      return true;
+    });
+    emitRecipients([...recipients, ...added]);
+    setPendingRecipient('');
+  }, [emitRecipients, normalizedRecipients, recipients]);
+
   const handlePendingChange = useCallback((event) => {
     const nextValue = event.target.value;
     if (/[;,\n\r]/.test(nextValue)) {
-      const uniqueRecipients = parseRecipients(nextValue).filter((recipient) =>
-        EMAIL_PATTERN.test(recipient) && !normalizedRecipients.has(recipient.toLocaleLowerCase('fr-FR'))
-      );
-      if (uniqueRecipients.length > 0) emitRecipients([...recipients, ...uniqueRecipients]);
-      setPendingRecipient('');
+      commitRecipients(nextValue);
       return;
     }
 
     setPendingRecipient(nextValue);
-  }, [emitRecipients, normalizedRecipients, recipients]);
+  }, [commitRecipients]);
 
   const handlePaste = useCallback((event) => {
     const pastedValue = event.clipboardData.getData('text');
     if (!pastedValue) return;
 
-    const pastedRecipients = parseRecipients(pastedValue);
-    const uniqueRecipients = pastedRecipients.filter((recipient) =>
-      EMAIL_PATTERN.test(recipient) && !normalizedRecipients.has(recipient.toLocaleLowerCase('fr-FR'))
-    );
-
-    if (uniqueRecipients.length > 0) {
-      event.preventDefault();
-      emitRecipients([...recipients, ...uniqueRecipients]);
-      setPendingRecipient('');
-    }
-  }, [emitRecipients, normalizedRecipients, recipients]);
+    event.preventDefault();
+    const input = event.target;
+    commitRecipients(pendingRecipient.slice(0, input.selectionStart) + pastedValue + pendingRecipient.slice(input.selectionEnd));
+  }, [commitRecipients, pendingRecipient]);
 
   const addContact = useCallback((contact) => {
     addRecipient(contact.email);
@@ -128,8 +130,16 @@ function RecipientField({ value, onChange, placeholder, ariaLabel, contacts = []
         _focusWithin={{ borderColor: 'blue.400', boxShadow: '0 0 0 1px var(--chakra-colors-blue-400)' }}
       >
         {recipients.map((recipient) => (
-          <Flex key={recipient} align="center" gap={1} px={2} py={0.5} bg="blue.100" color="blue.900" borderRadius="md" maxW="100%">
-            <Text fontSize="xs" noOfLines={1}>{recipient}</Text>
+          <Flex key={recipient} align="center" gap={1} px={2} py={0.5} bg={EMAIL_PATTERN.test(recipient) ? 'blue.100' : 'red.100'} color={EMAIL_PATTERN.test(recipient) ? 'blue.900' : 'red.800'} borderRadius="md" maxW="100%">
+            <Button
+              variant="link" size="xs" color="inherit" minW={0}
+              aria-label={`Modifier ${recipient}`}
+              isDisabled={Boolean(pendingRecipient)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => { removeRecipient(recipient); setPendingRecipient(recipient); inputRef.current?.focus(); }}
+            >
+              <Text noOfLines={1}>{recipient}</Text>
+            </Button>
             <IconButton
               icon={<FiX />}
               aria-label={`Retirer ${recipient}`}
@@ -142,13 +152,14 @@ function RecipientField({ value, onChange, placeholder, ariaLabel, contacts = []
           </Flex>
         ))}
         <Input
+          ref={inputRef}
           value={pendingRecipient}
           onChange={handlePendingChange}
           onPaste={handlePaste}
           onFocus={() => setIsFocused(true)}
           onBlur={() => {
             setIsFocused(false);
-            if (EMAIL_PATTERN.test(candidate)) addRecipient();
+            if (candidate) addRecipient();
           }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' && matchingContacts.length > 0) {
@@ -188,6 +199,11 @@ function RecipientField({ value, onChange, placeholder, ariaLabel, contacts = []
           fontSize="sm"
         />
       </Flex>
+      {recipients.some((recipient) => !EMAIL_PATTERN.test(recipient)) && (
+        <Text role="alert" fontSize="xs" color="red.600" mt={1}>
+          Adresse invalide : cliquez sur l'adresse rouge pour la corriger.
+        </Text>
+      )}
       {isFocused && matchingContacts.length > 0 && (
         <Box
           position="absolute"
@@ -247,6 +263,8 @@ function RecipientField({ value, onChange, placeholder, ariaLabel, contacts = []
 const ComposeModal = memo(({
   isOpen,
   onClose,
+  onDiscard,
+  draftStatus,
   composeTo,
   composeCc,
   composeBcc,
@@ -274,6 +292,7 @@ const ComposeModal = memo(({
   const toast = useToast();
   const editorRef = useRef(null);
   const updateTimerRef = useRef(null);
+  const [editorDirty, setEditorDirty] = useState(false);
   const imageInputRef = useRef(null);
   const sendRef = useRef(null);
   
@@ -300,10 +319,13 @@ const ComposeModal = memo(({
 
   useEffect(() => {
     if (!isOpen) {
+      setEditorDirty(false);
       setIsMinimized(false);
       setIsPopupMode(false);
     }
   }, [isOpen]);
+
+  useEffect(() => { setEditorDirty(false); }, [composeBody]);
 
   useEffect(() => {
     if (composeCc) setShowCc(true);
@@ -364,6 +386,7 @@ const ComposeModal = memo(({
 
   // La saisie reste fluide : l'état parent (lourd) n'est mis à jour qu'après une courte pause.
   const handleEditorInput = useCallback(() => {
+    setEditorDirty(true);
     if (updateTimerRef.current) clearTimeout(updateTimerRef.current);
     updateTimerRef.current = setTimeout(emitEditorBody, 300);
   }, [emitEditorBody]);
@@ -679,6 +702,11 @@ const ComposeModal = memo(({
   // Handler pour le bouton d'envoi
   const handleSend = useCallback(() => {
     const currentBody = emitEditorBody();
+    const invalid = [composeTo, composeCc, composeBcc].flatMap(parseRecipients).filter((recipient) => !EMAIL_PATTERN.test(recipient));
+    if (invalid.length) {
+      toast({ title: 'Destinataires invalides', description: `Corrigez : ${invalid.join(', ')}`, status: 'warning', duration: 5000 });
+      return;
+    }
     const hasContent = composeSubject.trim() || hasMessageContent(currentBody) || /<img\s/i.test(currentBody) || composeAttachments.length > 0;
 
     if (!composeTo.trim() || !hasContent) {
@@ -691,7 +719,7 @@ const ComposeModal = memo(({
       return;
     }
     onSendEmail(currentBody);
-  }, [composeAttachments.length, composeSubject, composeTo, emitEditorBody, onSendEmail, toast]);
+  }, [composeAttachments.length, composeSubject, composeTo, composeCc, composeBcc, emitEditorBody, onSendEmail, toast]);
   sendRef.current = handleSend;
 
   return (
@@ -1341,7 +1369,13 @@ const ComposeModal = memo(({
         </ModalBody>
 
         <ModalFooter borderTop="1px solid" borderColor={borderColor} px={{ base: 3, md: 6 }} py={{ base: 3, md: 4 }}>
-          <Flex gap={3} w="100%" justify="space-between" align={{ base: 'stretch', md: 'center' }} direction={{ base: 'column', md: 'row' }}>
+          <Flex gap={3} w="100%" direction="column">
+            <Text role="status" fontSize="xs" color={draftStatus === 'error' ? 'red.600' : 'gray.600'}>
+              {editorDirty ? 'Enregistrement du brouillon…' : draftStatus === 'saved' ? 'Brouillon enregistré sur cet appareil'
+                : draftStatus === 'saving' ? 'Enregistrement du brouillon…'
+                  : draftStatus === 'error' ? 'Brouillon non enregistré : vérifiez le stockage de cet appareil'
+                    : 'Brouillon local : non synchronisé entre vos appareils'}
+            </Text>
             <Box display={{ base: 'none', md: 'block' }}>
               {isLargeAttachment ? (
                 <HStack spacing={2}>
@@ -1370,9 +1404,12 @@ const ComposeModal = memo(({
                 </Text>
               )}
             </Box>
-            <HStack spacing={3} justify={{ base: 'stretch', md: 'flex-end' }}>
+            <Flex gap={2} wrap="wrap" justify="flex-end">
+              <Button variant="ghost" colorScheme="red" size="sm" isDisabled={isSending} onClick={() => { emitEditorBody(); onDiscard(); }}>
+                Supprimer le brouillon
+              </Button>
               <Button variant="ghost" onClick={handleClose} size={{ base: 'sm', md: 'md' }} isDisabled={isSending} flex={{ base: 1, md: 'initial' }}>
-                Annuler
+                Fermer et conserver
               </Button>
               <Button 
                 colorScheme="rbe"
@@ -1386,7 +1423,7 @@ const ComposeModal = memo(({
               >
                 Envoyer
               </Button>
-            </HStack>
+            </Flex>
           </Flex>
         </ModalFooter>
       </ModalContent>
