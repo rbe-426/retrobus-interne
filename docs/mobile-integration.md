@@ -44,12 +44,35 @@ localement pour ces contrôles ; ne pas créer de dossiers de test en production
 - Le badge du dossier actif affiche le total des résultats, pas seulement les
   50 messages chargés. Suppressions et déplacements mettent ce total à jour ;
   une mutation terminée après un changement de vue ne modifie pas cette vue.
+- Les liens HTML du lecteur ouvrent un nouvel onglet (`_blank`,
+  `noopener noreferrer`). Le sandbox autorise ces ouvertures sans autoriser
+  les scripts du message. Les URL HTTP(S) du texte brut deviennent cliquables.
+- Les filtres Non lus, Étoilés et Avec pièces jointes s'appliquent côté IMAP
+  avant la pagination et se combinent avec la recherche. Le filtre de pièces
+  jointes parcourt les structures MIME par lots sans télécharger les corps.
+  Déployer l'API et le frontend ensemble pour activer ces filtres.
+- La sélection globale concerne uniquement les messages affichés. Les actions
+  groupées marquent lu/non lu, archivent ou suppriment avec confirmation.
+  Un bilan distingue les réussites des échecs ; un changement de dossier ou
+  de filtre efface la sélection. Les étoiles et l'ouverture au clavier sont
+  accessibles directement dans la liste.
+- Le compositeur distingue « Fermer et conserver » de « Supprimer le brouillon ».
+  Son indicateur confirme l'écriture locale effective, ou signale l'échec du
+  stockage. Les écritures sont sérialisées pour conserver la dernière version.
+  Les adresses invalides collées sont conservées en rouge, modifiables et
+  bloquent l'envoi jusqu'à correction ; les doublons sont éliminés.
 
 Vérifier avec des réponses API simulées : navigation et actualisation à 375 px,
 archives aller-retour, recherche et lectures rapides avec réponses retardées,
 erreur de lecture puis reprise, suppression pendant une lecture et changement
 de dossier pendant une mutation. Aucun email réel ne doit être envoyé ou modifié
 pendant ces contrôles.
+
+Contrôles supplémentaires : lien HTML avec cible `_self`, URL texte, pièce jointe
+au-delà des 50 premiers messages, sélection partiellement en échec, adresse
+invalide au milieu d'un collage, réouverture et suppression d'un brouillon,
+puis indisponibilité du stockage et reprise.
+Tests des filtres côté API : `node --test tests/mailFilters.test.js`.
 
 ## Exemples HTML génériques
 

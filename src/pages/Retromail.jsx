@@ -2422,7 +2422,10 @@ export default function Retromail() {
                 <Box
                   key={email.id}
                   cursor="pointer"
-                  onClick={() => handleReadEmail(email)}
+                  onClick={(event) => {
+                    if (event.target.closest('button, input, label')) return;
+                    handleReadEmail(email);
+                  }}
                   bg={selectedEmail?.id === email.id ? '#fef2f2' : 'white'}
                   borderBottom="1px"
                   borderColor="gray.100"
