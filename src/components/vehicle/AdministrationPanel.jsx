@@ -160,7 +160,7 @@ const VehicleAdministrationPanel = ({ parc, onLoaded }) => {
                 <Alert status={assurance.isActive ? 'success' : 'error'}>
                   <AlertIcon />
                   {assurance.isActive
-                    ? `Assuré jusqu'au ${new Date(assurance.dateValidityEnd).toLocaleDateString('fr-FR')} à ${assurance.timeValidityEnd}`
+                    ? `Assuré jusqu'au ${new Date(assurance.dateValidityEnd).toLocaleDateString('fr-FR')}${assurance.timeValidityEnd ? ` à ${assurance.timeValidityEnd}` : ''}`
                     : `Assurance expirée depuis le ${new Date(assurance.dateValidityEnd).toLocaleDateString('fr-FR')}`}
                 </Alert>
               )}
