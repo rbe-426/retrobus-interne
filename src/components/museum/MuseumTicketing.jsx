@@ -43,6 +43,7 @@ export default function MuseumTicketing() {
   const [modal, setModal] = useState('');
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(null);
+  const [returnToCheckIn, setReturnToCheckIn] = useState(false);
   const [quote, setQuote] = useState(null);
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState('');
@@ -76,7 +77,11 @@ export default function MuseumTicketing() {
     finally { busyRef.current = false; setBusy(false); }
   };
   const close = () => { if (!busyRef.current) { setModal(''); setScan(false); setError(''); } };
-  const openReservation = (channel) => { setForm(blankForm(channel)); setQuote(null); setStep(0); setError(''); setModal('reservation'); };
+  const openReservation = (channel) => { setForm(blankForm(channel)); setReturnToCheckIn(false); setQuote(null); setStep(0); setError(''); setModal('reservation'); };
+  const editReservation = (record, fromCheckIn = false) => {
+    setForm({ ...blankForm(record.channel || 'reservation'), ...record, reservationId: record.id, visitors: (record.visitors || []).map(visitor => ({ ...visitor })), promoCode: record.pricing?.promo?.code || '' });
+    setReturnToCheckIn(fromCheckIn); setQuote(null); setStep(0); setError(''); setModal('reservation');
+  };
   const openCheckIn = (record = null) => {
     setSelected(record); setStep(record ? 1 : 0); setIdentity(false); setDocuments(false);
     setConfirmed(false); setMethod(record?.montantTotal === 0 ? 'Gratuit' : 'CB'); setError(''); setModal('checkin');
@@ -90,10 +95,12 @@ export default function MuseumTicketing() {
     }));
   };
   const reserve = () => action(async () => {
-    const { record } = await museumAPI.ticketing.reserve(form);
+    const { record } = form.reservationId
+      ? await museumAPI.ticketing.updateReservation(form.reservationId, form)
+      : await museumAPI.ticketing.reserve(form);
     remember(record);
     toast({ title: 'Réservation enregistrée sur le serveur', status: 'success' });
-    if (form.channel === 'walkin') openCheckIn(record);
+    if (form.channel === 'walkin' || returnToCheckIn) openCheckIn(record);
     else setModal('receipt');
   });
   const pay = () => action(async () => {
@@ -175,7 +182,7 @@ export default function MuseumTicketing() {
       {filtered.map(record => <Box {...box} key={record.id}>
         <Stack direction={{ base: 'column', md: 'row' }} justify="space-between">
           <Box><Text fontWeight="bold">{record.nom}</Text><Text>{record.dateReservation} · {record.creneauSouhaite} · {record.nbPersonnes} personne(s)</Text><Text>{money(record.montantTotal)}</Text></Box>
-          <HStack wrap="wrap"><Badge colorScheme={record.paiementEffectue ? 'green' : 'orange'}>{record.paiementEffectue ? 'Réglé' : 'À payer'}</Badge>{record.arrivedAt && <Badge colorScheme="blue">Entrée validée</Badge>}<Button onClick={() => { setSelected(record); setModal('receipt'); }}>Billet / reçu</Button>{!record.arrivedAt && <Button colorScheme="purple" onClick={() => openCheckIn(record)}>Accueillir</Button>}</HStack>
+          <HStack wrap="wrap"><Badge colorScheme={record.paiementEffectue ? 'green' : 'orange'}>{record.paiementEffectue ? 'Réglé' : 'À payer'}</Badge>{record.arrivedAt && <Badge colorScheme="blue">Entrée validée</Badge>}<Button onClick={() => { setSelected(record); setModal('receipt'); }}>Billet / reçu</Button>{!record.paiementEffectue && !record.arrivedAt && <Button onClick={() => editReservation(record)}>Modifier</Button>}{!record.arrivedAt && <Button colorScheme="purple" onClick={() => openCheckIn(record)}>Accueillir</Button>}</HStack>
         </Stack>
       </Box>)}
     </>}
@@ -246,12 +253,14 @@ export default function MuseumTicketing() {
                 <Heading size="md">{selected.nom}</Heading><Text>{selected.dateReservation} à {selected.creneauSouhaite} · {selected.nbPersonnes} personne(s)</Text>
                 {step === 1 && <>
                   <Text>{selected.email} · {selected.telephone}</Text><Text>{selected.commentaire}</Text>
+                  {!selected.paiementEffectue && <Button onClick={() => editReservation(selected, true)}>Modifier les visiteurs, tarifs ou le code promo</Button>}
                   {(selected.visitors || []).map((visitor, index) => <Box {...box} key={index}><Text>{visitor.name} — {visitor.ticketName} {visitor.benefit}</Text><Text>{visitor.justification || 'Aucun justificatif particulier.'}</Text><Text>{visitor.notes}</Text></Box>)}
                   <Checkbox isChecked={identity} onChange={event => setIdentity(event.target.checked)}>Identité et nombre de visiteurs vérifiés</Checkbox>
                   <Checkbox isChecked={documents} onChange={event => setDocuments(event.target.checked)}>Justificatifs des réductions / exonérations vérifiés (ou non requis)</Checkbox>
                 </>}
                 {step === 2 && <>
                   <Heading size="md">Montant : {money(selected.montantTotal)}</Heading>
+                  {!selected.paiementEffectue && <Button onClick={() => editReservation(selected, true)}>Appliquer / modifier un code promo</Button>}
                   {selected.paiementEffectue ? <Alert status="success" color="gray.900"><AlertIcon />Paiement déjà confirmé : aucun nouvel encaissement.</Alert> : <>
                     <Field label="Mode de paiement"><Select {...inputStyle} value={method} onChange={event => setMethod(event.target.value)}>{['CB', 'Espèces', 'Chèque', 'Virement', ...(Number(selected.montantTotal) === 0 ? ['Gratuit'] : [])].map(value => <option key={value}>{value}</option>)}</Select></Field>
                     <Text>Ce bouton enregistre un règlement reçu ; il ne déclenche aucun débit bancaire.</Text>

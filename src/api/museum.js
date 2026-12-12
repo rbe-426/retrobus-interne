@@ -15,6 +15,7 @@ export const museumAPI = {
   ticketing: {
     quote: (data) => apiClient.post('/api/museum/ticketing/quote', data),
     reserve: (data) => apiClient.post('/api/museum/ticketing/reservations', data),
+    updateReservation: (id, data) => apiClient.patch(`/api/museum/ticketing/reservations/${encodeURIComponent(id)}`, data),
     pay: (id, data) => apiClient.post(`/api/museum/ticketing/reservations/${encodeURIComponent(id)}/payment`, data),
     arrive: (id, data) => apiClient.post(`/api/museum/ticketing/reservations/${encodeURIComponent(id)}/arrival`, data),
     codes: () => apiClient.get('/api/museum/ticketing/codes'),
