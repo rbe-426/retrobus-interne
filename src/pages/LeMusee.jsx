@@ -21,6 +21,7 @@ import {
 } from 'react-icons/fi';
 import MuseeLoginModal from '../components/MuseeLoginModal';
 import MuseumTicketing from '../components/museum/MuseumTicketing';
+import MuseumPlanning from '../components/museum/MuseumPlanning';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getStoredCSRFToken } from '../lib/csrfClient';
 import { museumAPI } from '../api/museum';
@@ -325,7 +326,6 @@ export default function LeMusee() {
   const [facingZones, setFacingZones] = useState([]);
   const [floors, setFloors] = useState([]);
   const [staff, setStaff] = useState([]);
-  const [planning, setPlanning] = useState([]);
   const [rbeMembers, setRbeMembers] = useState([]);
 
   // États pour l'accueil visiteurs
@@ -353,7 +353,6 @@ export default function LeMusee() {
   const facingDrawer = useDisclosure();
   const floorDrawer = useDisclosure();
   const staffDrawer = useDisclosure();
-  const planningDrawer = useDisclosure();
   const catalogDrawer = useDisclosure();
 
   // Forms
@@ -704,7 +703,6 @@ export default function LeMusee() {
     loadMuseumSection('facing', setFacingZones, DEMO_FACING_ZONES),
     loadMuseumSection('floor', setFloors, DEMO_FLOORS),
     loadMuseumSection('staff', setStaff, DEMO_STAFF),
-    loadMuseumSection('planning', setPlanning, DEMO_PLANNING),
     loadMuseumSection('visitors', setVisitorsToday),
     loadMuseumSection('reservations', setReservations),
     loadMuseumSection('tickets', setBillets, DEMO_BILLETS),
@@ -981,12 +979,6 @@ export default function LeMusee() {
   // Gestion Staff
   const saveStaff = async () => {
     try { await saveMuseumRecord('staff', { ...formData, id: editingItem?.id }, setStaff, staffDrawer.onClose, 'Membre ajouté', 'Membre modifié'); }
-    catch (error) { toast({ title: 'Enregistrement impossible', description: error.message, status: 'error' }); }
-  };
-
-  // Gestion Planning
-  const savePlanning = async () => {
-    try { await saveMuseumRecord('planning', { ...formData, id: editingItem?.id }, setPlanning, planningDrawer.onClose, 'Affectation ajoutée', 'Affectation modifiée'); }
     catch (error) { toast({ title: 'Enregistrement impossible', description: error.message, status: 'error' }); }
   };
 
@@ -2325,42 +2317,7 @@ export default function LeMusee() {
               <Box w="full" pb={8}>
                 <VStack spacing={6} align="stretch">
                   {renderMuseumBreadcrumb('Plannings & affectations')}
-                  <Flex justify="space-between" align="center">
-                    <Heading size="lg" color="white"><HStack><FiCalendar /><Text>Plannings & Affectations</Text></HStack></Heading>
-                    <Button leftIcon={<FiPlus />} colorScheme="green" onClick={() => { setEditingItem(null); setFormData({ personnel: '', zone: '', jour: 'Lundi', horaire: '', tache: '' }); planningDrawer.onOpen(); }}>Nouvelle affectation</Button>
-                  </Flex>
-
-                  <Box overflowX="auto">
-                    <Table variant="simple" size="sm">
-                      <Thead>
-                        <Tr>
-                          <Th color="whiteAlpha.600" borderColor="whiteAlpha.300">Personnel</Th>
-                          <Th color="whiteAlpha.600" borderColor="whiteAlpha.300">Zone</Th>
-                          <Th color="whiteAlpha.600" borderColor="whiteAlpha.300">Jour</Th>
-                          <Th color="whiteAlpha.600" borderColor="whiteAlpha.300">Horaire</Th>
-                          <Th color="whiteAlpha.600" borderColor="whiteAlpha.300">Tâche</Th>
-                          <Th color="whiteAlpha.600" borderColor="whiteAlpha.300">Actions</Th>
-                        </Tr>
-                      </Thead>
-                      <Tbody>
-                        {planning.map(p => (
-                          <Tr key={p.id}>
-                            <Td color="white" borderColor="whiteAlpha.200">{p.personnel}</Td>
-                            <Td color="whiteAlpha.800" borderColor="whiteAlpha.200"><Badge colorScheme="cyan">{p.zone}</Badge></Td>
-                            <Td color="whiteAlpha.800" borderColor="whiteAlpha.200">{p.jour}</Td>
-                            <Td color="whiteAlpha.800" borderColor="whiteAlpha.200">{p.horaire}</Td>
-                            <Td color="whiteAlpha.700" borderColor="whiteAlpha.200">{p.tache}</Td>
-                            <Td borderColor="whiteAlpha.200">
-                              <HStack spacing={2}>
-                                <IconButton size="sm" icon={<FiEdit2 />} colorScheme="blue" variant="ghost" onClick={() => { setEditingItem(p); setFormData(p); planningDrawer.onOpen(); }} />
-                                <IconButton size="sm" icon={<FiTrash2 />} colorScheme="red" variant="ghost" onClick={() => { if (confirm('Supprimer cette affectation ?')) removeMuseumRecord('planning', p.id, setPlanning, 'Affectation supprimée').catch((error) => toast({ title: 'Suppression impossible', description: error.message, status: 'error' })); }} />
-                              </HStack>
-                            </Td>
-                          </Tr>
-                        ))}
-                      </Tbody>
-                    </Table>
-                  </Box>
+                  <MuseumPlanning members={rbeMembers} staff={staff} zones={floors} />
                 </VStack>
               </Box>
             )}
@@ -3105,60 +3062,6 @@ export default function LeMusee() {
           <DrawerFooter borderTopWidth='1px' borderColor="whiteAlpha.200">
             <Button variant='outline' mr={3} onClick={staffDrawer.onClose}>Annuler</Button>
             <Button colorScheme='green' leftIcon={<FiSave />} onClick={saveStaff}>Enregistrer</Button>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
-
-      {/* Drawer Planning */}
-      <Drawer isOpen={planningDrawer.isOpen} placement='right' onClose={planningDrawer.onClose} size='lg'>
-        <DrawerOverlay />
-        <DrawerContent bg="gray.900" color="white">
-          <DrawerCloseButton />
-          <DrawerHeader borderBottomWidth='1px' borderColor="whiteAlpha.200">
-            <HStack>
-              <FiCalendar />
-              <Text fontSize="lg">{editingItem ? 'Modifier l\'affectation' : 'Nouvelle affectation'}</Text>
-            </HStack>
-          </DrawerHeader>
-
-          <DrawerBody>
-            <VStack spacing={6} align="stretch" pt={4}>
-              <FormControl>
-                <FormLabel>Personnel</FormLabel>
-                <Select value={formData.personnel || ''} onChange={(e) => setFormData({...formData, personnel: e.target.value})} bg="gray.800" borderColor="whiteAlpha.300" color="white" _hover={{ borderColor: 'whiteAlpha.400' }} sx={{'option': {background: '#1a202c'}}}>
-                  <option value="">Sélectionner...</option>
-                  {rbeMembers.map((member) => <option key={member.id} value={member.name}>{member.name}</option>)}
-                </Select>
-              </FormControl>
-              
-              <Grid templateColumns="repeat(2, 1fr)" gap={4}>
-                <FormControl>
-                  <FormLabel>Zone</FormLabel>
-                  <Input value={formData.zone || ''} onChange={(e) => setFormData({...formData, zone: e.target.value})} />
-                </FormControl>
-                <FormControl>
-                  <FormLabel>Jour</FormLabel>
-                  <Select value={formData.jour || 'Lundi'} onChange={(e) => setFormData({...formData, jour: e.target.value})} bg="gray.800" borderColor="whiteAlpha.300" color="white" _hover={{ borderColor: 'whiteAlpha.400' }} sx={{'option': {background: '#1a202c'}}}>
-                    {['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'].map(j => <option key={j} value={j}>{j}</option>)}
-                  </Select>
-                </FormControl>
-              </Grid>
-
-              <FormControl>
-                <FormLabel>Horaire</FormLabel>
-                <Input value={formData.horaire || ''} onChange={(e) => setFormData({...formData, horaire: e.target.value})} placeholder="09:00-17:00" />
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>Tâche</FormLabel>
-                <Input value={formData.tache || ''} onChange={(e) => setFormData({...formData, tache: e.target.value})} placeholder="Révision moteur, Visite guidée..." />
-              </FormControl>
-            </VStack>
-          </DrawerBody>
-
-          <DrawerFooter borderTopWidth='1px' borderColor="whiteAlpha.200">
-            <Button variant='outline' mr={3} onClick={planningDrawer.onClose}>Annuler</Button>
-            <Button colorScheme='green' leftIcon={<FiSave />} onClick={savePlanning}>Enregistrer</Button>
           </DrawerFooter>
         </DrawerContent>
       </Drawer>

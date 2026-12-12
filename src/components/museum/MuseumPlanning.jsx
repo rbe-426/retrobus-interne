@@ -1,0 +1,134 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AlertIcon, Badge, Box, Button, Checkbox, Drawer, DrawerBody, DrawerCloseButton, DrawerContent, DrawerFooter, DrawerHeader, DrawerOverlay, FormControl, FormLabel, Heading, HStack, Input, Select, SimpleGrid, Spinner, Stack, Table, Tbody, Td, Text, Th, Thead, Tr, VStack } from '@chakra-ui/react';
+import { museumAPI } from '../../api/museum';
+import { localDate, mondayOf, shiftDate, onPlanningDate, planningDays, planningTimes, planningMinutes, planningInput, planningTextColor } from '../../lib/museumPlanning';
+
+const control = { bg: 'gray.800', borderColor: 'whiteAlpha.400', color: 'white' };
+const dateLabel = date => new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+const hours = minutes => `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
+
+export default function MuseumPlanning({ members, staff, zones }) {
+  const [week, setWeek] = useState(() => mondayOf(localDate()));
+  const [items, setItems] = useState([]);
+  const [labels, setLabels] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [drawer, setDrawer] = useState('');
+  const [form, setForm] = useState({});
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const load = useCallback(async () => {
+    const [planning, labelData] = await Promise.all([museumAPI.workspace.list('planning'), museumAPI.workspace.list('planning-labels')]);
+    setItems(planning.records); setLabels(labelData.records); setLoaded(true);
+  }, []);
+  useEffect(() => { load().catch(err => { console.error('Planning Musée:', err); setError(err.message); }); }, [load]);
+  const action = async callback => {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError('');
+    try { await callback(); }
+    catch (err) { console.error('Planning Musée:', err); setError(err.message); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+  const close = () => { if (!busyRef.current) { setDrawer(''); setError(''); } };
+  const days = Array.from({ length: 7 }, (_, index) => shiftDate(week, index));
+  const people = [...new Set([...members.map(member => member.name), ...staff.map(person => person.nom), ...items.map(item => item.personnel)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const visiblePeople = people.filter(name => name.toLowerCase().includes(search.toLowerCase()));
+  const display = item => labels.find(label => label.id === item.labelId) || { nom: item.tache || item.zone || 'Affectation', color: '#475569' };
+  const open = (personnel = '', date = week, item = null) => {
+    setForm(item ? { ...item, ...planningTimes(item), legacyRecurring: !item.date, date: item.date || date, recurring: item.recurring ?? !item.date, until: item.until || '', labelId: item.labelId || '' } : { personnel, date, start: '09:00', end: '12:00', tache: '', zone: '', labelId: '', recurring: false, until: '' });
+    setError(''); setDrawer('assignment');
+  };
+  const save = () => action(async () => {
+    if (drawer === 'labels') {
+      if (!form.nom?.trim() || !/^#[0-9a-f]{6}$/i.test(form.color)) throw new Error('Libellé et couleur valides requis.');
+      const data = { nom: form.nom.trim(), color: form.color };
+      const { record } = form.id ? await museumAPI.workspace.update('planning-labels', form.id, data) : await museumAPI.workspace.create('planning-labels', data);
+      setLabels(current => [...current.filter(label => label.id !== record.id), record]);
+      setForm({ nom: '', color: '#7c3aed' });
+    } else {
+      const data = planningInput(form);
+      const { record } = form.id ? await museumAPI.workspace.update('planning', form.id, data) : await museumAPI.workspace.create('planning', data);
+      setItems(current => [...current.filter(item => item.id !== record.id), record]); setDrawer('');
+    }
+  });
+  const remove = () => {
+    if (!window.confirm(form.recurring ? 'Supprimer toute cette affectation récurrente, sur toutes les semaines ?' : 'Supprimer cette affectation ?')) return;
+    action(async () => { await museumAPI.workspace.remove('planning', form.id); setItems(current => current.filter(item => item.id !== form.id)); setDrawer(''); });
+  };
+  const alert = error && <Alert status="error" color="gray.900"><AlertIcon />{error}</Alert>;
+  const overlaps = form.personnel && form.date && form.start && form.end && items.filter(item => item.id !== form.id && item.personnel === form.personnel && onPlanningDate(item, form.date)).some(item => {
+    const times = planningTimes(item);
+    return times.start < form.end && times.end > form.start;
+  });
+  return <VStack align="stretch" spacing={5}>
+    <Heading size="lg" color="white">Plannings & affectations</Heading>
+    <Stack direction={{ base: 'column', lg: 'row' }} justify="space-between">
+      <HStack flexWrap="wrap">
+        <Button aria-label="Semaine précédente" onClick={() => setWeek(shiftDate(week, -7))}>‹</Button>
+        <Text color="white">Du {dateLabel(week)} au {dateLabel(days[6])} {days[6].slice(0, 4)}</Text>
+        <Button aria-label="Semaine suivante" onClick={() => setWeek(shiftDate(week, 7))}>›</Button>
+        <Button onClick={() => setWeek(mondayOf(localDate()))}>Aujourd’hui</Button>
+      </HStack>
+      <HStack flexWrap="wrap"><Button colorScheme="purple" isDisabled={!loaded} onClick={() => open()}>Nouvelle affectation</Button><Button isDisabled={!loaded} onClick={() => { setForm({ nom: '', color: '#7c3aed' }); setDrawer('labels'); setError(''); }}>Libellés & couleurs</Button><Button isLoading={busy} onClick={() => action(load)}>Actualiser</Button></HStack>
+    </Stack>
+    {!drawer && alert}
+    {!loaded ? (error ? <Button onClick={() => action(load)}>Réessayer</Button> : <Spinner />) : <>
+      <Input {...control} placeholder="Rechercher une personne" aria-label="Rechercher une personne" value={search} onChange={event => setSearch(event.target.value)} />
+      <HStack flexWrap="wrap">{labels.map(label => <Badge key={label.id} bg={label.color} color={planningTextColor(label.color)} px={3} py={1}>{label.nom}</Badge>)}</HStack>
+      <Text color="whiteAlpha.700" fontSize="sm">Cliquez sur + dans une case pour ajouter un créneau, ou sur un bloc pour le modifier. ↻ = chaque semaine. Les anciennes affectations sans date restent des récurrences hebdomadaires.</Text>
+      <Box overflowX="auto" borderWidth="1px" borderColor="whiteAlpha.300" borderRadius="lg">
+        <Table size="sm" sx={{ tableLayout: 'fixed', minWidth: '1350px', 'th, td': { borderColor: 'whiteAlpha.200' } }}>
+          <Thead bg="gray.800"><Tr><Th w="210px" color="white" position="sticky" left={0} bg="gray.800" zIndex={2}>Personnel</Th>{days.map((date, i) => <Th key={date} color={date === localDate() ? 'purple.200' : 'white'} bg={date === localDate() ? 'purple.900' : undefined}>{planningDays[i]}<Text mt={1}>{dateLabel(date)}</Text></Th>)}<Th w="85px" color="white">Total</Th></Tr></Thead>
+          <Tbody>{visiblePeople.map(person => {
+            let total = 0;
+            return <Tr key={person}>
+              <Td position="sticky" left={0} bg="gray.800" zIndex={1} color="white" fontWeight="bold">{person}</Td>
+              {days.map(date => {
+                const blocks = items.filter(item => item.personnel === person && onPlanningDate(item, date)).sort((a, b) => planningTimes(a).start.localeCompare(planningTimes(b).start));
+                total += blocks.reduce((sum, item) => sum + planningMinutes(item), 0);
+                return <Td key={date} verticalAlign="top" p={1} bg={date === localDate() ? 'whiteAlpha.100' : 'gray.900'}>
+                  <VStack align="stretch" spacing={1}>{blocks.map(item => {
+                    const label = display(item);
+                    return <Button key={item.id} h="auto" minH="64px" p={2} bg={label.color} color={planningTextColor(label.color)} whiteSpace="normal" textAlign="left" justifyContent="start" _hover={{ filter: 'brightness(1.15)' }} onClick={() => open(person, date, item)} aria-label={`${person}, ${dateLabel(date)}, ${label.nom}, ${item.horaire}`}>
+                      <Box><Text fontSize="xs" fontWeight="bold">{label.nom} {(item.recurring || !item.date) && '↻'}</Text><Text fontSize="xs">{item.horaire || 'Horaire à préciser'}</Text><Text fontSize="xs" fontWeight="normal">{item.zone}</Text>{item.labelId && item.tache && <Text fontSize="xs" fontWeight="normal">{item.tache}</Text>}</Box>
+                    </Button>;
+                  })}<Button size="xs" variant="ghost" color="whiteAlpha.700" aria-label={`Ajouter pour ${person} le ${date}`} onClick={() => open(person, date)}>+</Button></VStack>
+                </Td>;
+              })}
+              <Td color="white" verticalAlign="top">{hours(total)}</Td>
+            </Tr>;
+          })}</Tbody>
+        </Table>
+      </Box>
+      {!visiblePeople.length && <Text color="whiteAlpha.700">Aucune personne à afficher. Ajoutez une affectation ou modifiez la recherche.</Text>}
+      <Text color="whiteAlpha.600" fontSize="xs">Total = somme des créneaux (pauses entre blocs exclues ; chevauchements non déduits). Les horaires anciens non reconnus ne sont pas comptabilisés.</Text>
+    </>}
+    <Drawer isOpen={Boolean(drawer)} onClose={close} size="md" closeOnOverlayClick={!busy} closeOnEsc={!busy}>
+      <DrawerOverlay /><DrawerContent bg="gray.900" color="white"><DrawerCloseButton isDisabled={busy} />
+        <DrawerHeader>{drawer === 'labels' ? 'Libellés & couleurs' : form.id ? 'Modifier l’affectation' : 'Nouvelle affectation'}</DrawerHeader>
+        <DrawerBody><VStack align="stretch" spacing={4}>{alert}
+          {drawer === 'labels' ? <>
+            {labels.map(label => <Button key={label.id} bg={label.color} color={planningTextColor(label.color)} onClick={() => setForm(label)}>{label.nom} — modifier</Button>)}
+            <Button variant="outline" onClick={() => setForm({ nom: '', color: '#7c3aed' })}>Nouveau libellé</Button>
+            <FormControl><FormLabel>Libellé</FormLabel><Input aria-label="Libellé" {...control} value={form.nom || ''} onChange={event => setForm({ ...form, nom: event.target.value })} placeholder="Accueil, atelier, repos…" /></FormControl>
+            <FormControl><FormLabel>Couleur</FormLabel><Input type="color" aria-label="Couleur" h="50px" value={form.color || '#7c3aed'} onChange={event => setForm({ ...form, color: event.target.value })} /></FormControl>
+            <Text fontSize="sm" color="whiteAlpha.700">Les modifications du libellé et de sa couleur s’appliquent à tous ses blocs.</Text>
+          </> : <>
+            <FormControl><FormLabel>Personnel</FormLabel><Input {...control} aria-label="Personnel" list="museum-planning-people" value={form.personnel || ''} onChange={event => setForm({ ...form, personnel: event.target.value })} /><datalist id="museum-planning-people">{people.map(name => <option key={name} value={name} />)}</datalist></FormControl>
+            <FormControl><FormLabel>{form.legacyRecurring && form.recurring ? 'Date repère (jour de la semaine)' : form.recurring ? 'Date de début de la série' : 'Date'}</FormLabel><Input {...control} aria-label="Date" type="date" value={form.date || ''} onChange={event => setForm({ ...form, date: event.target.value })} /></FormControl>
+            {form.legacyRecurring && form.recurring && <Text fontSize="sm">Ancienne série sans date de début : elle reste applicable aux semaines passées et futures.</Text>}
+            <SimpleGrid columns={2} spacing={3}>{[['start', 'Début'], ['end', 'Fin']].map(([key, title]) => <FormControl key={key}><FormLabel>{title}</FormLabel><Input {...control} aria-label={title} type="time" value={form[key] || ''} onChange={event => setForm({ ...form, [key]: event.target.value })} /></FormControl>)}</SimpleGrid>
+            <FormControl><FormLabel>Libellé d’affectation</FormLabel><Select {...control} aria-label="Libellé d’affectation" value={form.labelId || ''} onChange={event => setForm({ ...form, labelId: event.target.value })}><option value="">Sans libellé</option>{labels.map(label => <option key={label.id} value={label.id}>{label.nom}</option>)}</Select></FormControl>
+            <FormControl><FormLabel>Zone</FormLabel><Input {...control} aria-label="Zone" list="museum-planning-zones" value={form.zone || ''} onChange={event => setForm({ ...form, zone: event.target.value })} /><datalist id="museum-planning-zones">{[...new Set([...zones.map(zone => zone.nom), ...items.map(item => item.zone)].filter(Boolean))].map(zone => <option key={zone} value={zone} />)}</datalist></FormControl>
+            <FormControl><FormLabel>Tâche / précision</FormLabel><Input {...control} aria-label="Tâche / précision" value={form.tache || ''} onChange={event => setForm({ ...form, tache: event.target.value })} /></FormControl>
+            <Checkbox isChecked={Boolean(form.recurring)} onChange={event => setForm({ ...form, recurring: event.target.checked })}>Répéter chaque semaine</Checkbox>
+            {form.recurring && <><FormControl><FormLabel>Jusqu’au (facultatif)</FormLabel><Input {...control} type="date" value={form.until || ''} onChange={event => setForm({ ...form, until: event.target.value })} /></FormControl><Alert status="info" color="gray.900"><AlertIcon />L’édition et la suppression concernent toute la série, pas uniquement la case sélectionnée.</Alert></>}
+            {overlaps && <Alert status="warning" color="gray.900"><AlertIcon />Un autre créneau chevauche ces horaires à la date sélectionnée.</Alert>}
+          </>}
+        </VStack></DrawerBody>
+        <DrawerFooter gap={2} flexWrap="wrap">{drawer === 'assignment' && form.id && <Button colorScheme="red" variant="outline" isDisabled={busy} onClick={remove}>Supprimer</Button>}<Button isDisabled={busy} onClick={close}>Fermer</Button><Button colorScheme="purple" isLoading={busy} onClick={save}>Enregistrer</Button></DrawerFooter>
+      </DrawerContent>
+    </Drawer>
+  </VStack>;
+}
