@@ -93,3 +93,17 @@ test('changing label kind updates totals and copy/paste retains explicit break o
   assert.equal(copies.reduce((sum, item) => sum + planningMinutes(item, labels), 0), 0);
   assert.throws(() => planningInput({ personnel: 'Test', date: '2026-12-15', start: '09:00', end: '12:00', tache: 'Accueil', kind: 'invalid' }));
 });
+
+test('replaced occurrences stay hidden without changing past or future recurrences, including after editing', () => {
+  for (const series of [{ jour: 'Mardi' }, { date: '2026-12-01', recurring: true }]) {
+    const item = { ...series, excludedDates: ['2026-12-15'], personnel: 'Test', tache: 'Accueil', start: '09:00', end: '12:00' };
+    assert.equal(onPlanningDate(item, '2026-12-08'), true);
+    assert.equal(onPlanningDate(item, '2026-12-15'), false);
+    assert.equal(onPlanningDate(item, '2026-12-22'), true);
+    const edited = planningInput({ ...item, date: item.date || '2026-12-08', legacyRecurring: !item.date, recurring: true, end: '13:00' });
+    assert.equal(onPlanningDate(edited, '2026-12-15'), false);
+    const copy = planningCopies([item], 'Destination', ['2026-12-15'])[0];
+    assert.equal(onPlanningDate(copy, '2026-12-15'), true);
+    assert.equal(copy.excludedDates, undefined);
+  }
+});

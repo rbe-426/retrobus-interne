@@ -108,12 +108,12 @@ export default function MuseumPlanning({ members, staff, zones }) {
       <Text color="whiteAlpha.700" fontSize="sm">Le menu ⋯ permet de copier et remplacer une cellule ou plusieurs dates. Ctrl/Cmd+C et Ctrl/Cmd+V fonctionnent aussi sur une cellule sélectionnée.</Text>
       {clipboard && <HStack flexWrap="wrap"><Text color="purple.200" role="status">{clipboard.blocks.length} créneau(x) copié(s) : {clipboard.personnel}, {dateLabel(clipboard.date)}. Le collage remplace tous les créneaux de la cellule cible, uniquement à cette date.</Text><Button size="xs" onClick={() => setClipboard(null)}>Vider la copie</Button></HStack>}
       <Box overflowX="auto" borderWidth="1px" borderColor="whiteAlpha.300" borderRadius="lg">
-        <Table size="sm" sx={{ tableLayout: 'fixed', minWidth: '1350px', 'th, td': { borderColor: 'whiteAlpha.200' } }}>
-          <Thead bg="gray.800"><Tr><Th w="210px" color="white" position="sticky" left={0} bg="gray.800" zIndex={2}>Personnel</Th>{days.map((date, i) => <Th key={date} color={date === localDate() ? 'purple.200' : 'white'} bg={date === localDate() ? 'purple.900' : undefined}>{planningDays[i]}<Text mt={1}>{dateLabel(date)}</Text></Th>)}<Th w="85px" color="white">Total</Th></Tr></Thead>
+        <Table size="sm" sx={{ tableLayout: 'fixed', minWidth: '1120px', 'th, td': { borderColor: 'whiteAlpha.200' }, th: { px: 2, py: 2 } }}>
+          <Thead bg="gray.800"><Tr><Th w="170px" color="white" position="sticky" left={0} bg="gray.800" zIndex={2}>Personnel</Th>{days.map((date, i) => <Th key={date} color={date === localDate() ? 'purple.200' : 'white'} bg={date === localDate() ? 'purple.900' : undefined}>{planningDays[i]}<Text mt={0.5}>{dateLabel(date)}</Text></Th>)}<Th w="75px" color="white">Total</Th></Tr></Thead>
           <Tbody>{visiblePeople.map(person => {
             let total = 0;
             return <Tr key={person}>
-              <Td position="sticky" left={0} bg="gray.800" zIndex={1} color="white" fontWeight="bold">{person}</Td>
+              <Td position="sticky" left={0} bg="gray.800" zIndex={1} color="white" fontWeight="bold" fontSize="xs" verticalAlign="top" px={2} py={2}>{person}</Td>
               {days.map(date => {
                 const blocks = items.filter(item => item.personnel === person && onPlanningDate(item, date)).sort((a, b) => planningTimes(a).start.localeCompare(planningTimes(b).start));
                 total += blocks.reduce((sum, item) => sum + planningMinutes(item, labels), 0);
@@ -124,14 +124,16 @@ export default function MuseumPlanning({ members, staff, zones }) {
                     if (event.key.toLowerCase() === 'c' && blocks.length) { event.preventDefault(); copyCell(blocks, person, date); }
                     if (event.key.toLowerCase() === 'v' && clipboard) { event.preventDefault(); pasteCells(clipboard.blocks, person, [date]); }
                   }}>
-                  <VStack align="stretch" spacing={1}>{blocks.map(item => {
+                  <VStack align="stretch" spacing={0.5}>{blocks.map(item => {
                     const label = display(item);
-                    return <Button key={item.id} h="auto" minH="64px" p={2} bg={label.color} color={planningTextColor(label.color)} whiteSpace="normal" textAlign="left" justifyContent="start" _hover={{ filter: 'brightness(1.15)' }} onClick={() => open(person, date, item)} aria-label={`${person}, ${dateLabel(date)}, ${label.nom}, ${item.horaire}`}>
-                      <Box><Text fontSize="xs" fontWeight="bold">{label.nom} {(item.recurring || !item.date) && '↻'}</Text><Text fontSize="xs">{item.horaire || 'Horaire à préciser'}</Text><Text fontSize="xs" fontWeight="normal">{item.zone}</Text>{item.labelId && item.tache && <Text fontSize="xs" fontWeight="normal">{item.tache}</Text>}{planningKind(item, labels) !== 'work' && <Text fontSize="xs">{planningKind(item, labels) === 'rest' ? 'Repos' : 'Pause'} · hors total</Text>}</Box>
+                    const kind = planningKind(item, labels);
+                    const detail = [label.nom, item.horaire, item.zone, item.tache, kind === 'work' ? '' : `${kind === 'rest' ? 'Repos' : 'Pause'} : hors total`].filter(Boolean).join(' · ');
+                    return <Button key={item.id} h="38px" minH="38px" px={1.5} py={1} minW={0} bg={label.color} color={planningTextColor(label.color)} textAlign="left" justifyContent="start" _hover={{ filter: 'brightness(1.15)' }} onClick={() => open(person, date, item)} title={detail} aria-label={`${person}, ${dateLabel(date)}, ${label.nom}, ${item.horaire}`}>
+                      <Box minW={0} w="full" lineHeight="1.2"><Text fontSize="11px" fontWeight="bold" isTruncated>{label.nom} {(item.recurring || !item.date) && '↻'}</Text><Text fontSize="10px" isTruncated>{item.horaire || 'Horaire à préciser'}{kind !== 'work' && ` · ${kind === 'rest' ? 'Repos' : 'Pause'}`}</Text></Box>
                     </Button>;
                   })}<HStack justify="space-between">
-                    <Button size="xs" variant="ghost" color="whiteAlpha.700" aria-label={`Ajouter pour ${person} le ${date}`} onClick={() => open(person, date)}>+</Button>
-                    <Menu isLazy><MenuButton as={Button} size="xs" variant="ghost" color="whiteAlpha.800" isDisabled={busy} aria-label={`Actions pour ${person} le ${date}`}>⋯</MenuButton>
+                    <Button size="xs" h={5} minW={5} p={0} variant="ghost" color="whiteAlpha.700" aria-label={`Ajouter pour ${person} le ${date}`} onClick={() => open(person, date)}>+</Button>
+                    <Menu isLazy><MenuButton as={Button} size="xs" h={5} minW={5} p={0} variant="ghost" color="whiteAlpha.800" isDisabled={busy} aria-label={`Actions pour ${person} le ${date}`}>⋯</MenuButton>
                       <Portal><MenuList bg="gray.800" color="white" borderColor="whiteAlpha.400" sx={{ button: { bg: 'gray.800', _focus: { bg: 'gray.700' }, _hover: { bg: 'gray.700' } } }}>
                         <MenuItem isDisabled={!blocks.length} onClick={() => copyCell(blocks, person, date)}>Copier la cellule</MenuItem>
                         <MenuItem isDisabled={!clipboard} onClick={() => pasteCells(clipboard.blocks, person, [date])}>Coller et remplacer la cellule</MenuItem>
