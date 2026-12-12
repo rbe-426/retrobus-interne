@@ -74,24 +74,32 @@ function VotePage({ onBack, onChanged }) {
 }
 
 export function AgJoinPage() {
-  const { status, refresh } = useAgStatus(true);
-  return <AgGate status={status} refresh={refresh} />;
+  const { status, refresh, error } = useAgStatus(true);
+  return <AgGate status={status} refresh={refresh} statusError={error} />;
 }
 
-export default function AgGate({ status, refresh }) {
+export default function AgGate({ status, refresh, statusError }) {
   const [params] = useSearchParams();
   const [code, setCode] = useState((params.get('code') || '').toUpperCase());
   const [error, setError] = useState('');
   const [voting, setVoting] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const joiningRef = useRef(false);
   const autoTried = useRef(false);
 
   const join = async (value) => {
+    if (joiningRef.current) return;
+    joiningRef.current = true;
+    setJoining(true);
     setError('');
     try {
       await agAPI.join(value);
       await refresh?.();
     } catch (err) {
       setError(err.message || 'Code de session invalide.');
+    } finally {
+      joiningRef.current = false;
+      setJoining(false);
     }
   };
 
@@ -115,6 +123,14 @@ export default function AgGate({ status, refresh }) {
         </Heading>
         {status?.session?.title && <Text color="gray.600">{status.session.title}</Text>}
 
+        {statusError && (
+          <Alert status="error">
+            <AlertIcon />
+            <Text flex={1}>{statusError}</Text>
+            <Button size="sm" onClick={refresh}>Réessayer</Button>
+          </Alert>
+        )}
+
         {status?.excluded && (
           <Alert status="warning"><AlertIcon />Vous ne disposez pas du droit de vote pour cette assemblée.</Alert>
         )}
@@ -122,8 +138,8 @@ export default function AgGate({ status, refresh }) {
         {!status?.joined && !status?.excluded && (
           <VStack spacing={3} w="100%">
             <Text>Scannez le QR code de la session ou saisissez son code pour rejoindre l'assemblée.</Text>
-            <Input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Code de session" textAlign="center" textTransform="uppercase" />
-            <Button colorScheme="blue" w="100%" isDisabled={!code.trim()} onClick={() => join(code.trim())}>Rejoindre</Button>
+            <Input value={code} isDisabled={joining} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Code de session" textAlign="center" textTransform="uppercase" />
+            <Button colorScheme="blue" w="100%" isDisabled={!code.trim()} isLoading={joining} loadingText="Connexion à l’assemblée…" onClick={() => join(code.trim())}>Rejoindre</Button>
           </VStack>
         )}
 

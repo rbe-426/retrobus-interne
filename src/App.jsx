@@ -187,7 +187,7 @@ export default function App() {
     }
   }, [isAuthenticated, location.pathname]);
 
-  const { status: agStatus, refresh: refreshAgStatus } = useAgStatus(isAuthenticated);
+  const { status: agStatus, refresh: refreshAgStatus, error: agStatusError } = useAgStatus(isAuthenticated);
 
   return (
     <ErrorBoundary>
@@ -226,8 +226,8 @@ export default function App() {
   
   {/* Assemblée Générale */}
   <Route path="/accueil/myrbe/ag/president" element={<RoleProtectedRoute allowedRoles={['ADMIN', 'PRESIDENT']}><AgPresident /></RoleProtectedRoute>} />
-  <Route path="/ag" element={<AgGate />} />
-  <Route path="/ag/rejoindre" element={<AgGate />} />
+  <Route path="/ag" element={<ProtectedRoute><AgGate status={agStatus} refresh={refreshAgStatus} statusError={agStatusError} /></ProtectedRoute>} />
+  <Route path="/ag/rejoindre" element={<ProtectedRoute><AgGate status={agStatus} refresh={refreshAgStatus} statusError={agStatusError} /></ProtectedRoute>} />
   
   <Route path="/accueil/myrbe/amendements" element={<AmendmentsGate><AgPublic /></AmendmentsGate>} />
   <Route path="/accueil/myrbe/trilogy-rbe" element={<ProtectedRoute><TrilogyRBE /></ProtectedRoute>} />

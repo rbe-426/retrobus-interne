@@ -1,9 +1,10 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useUser } from '../context/UserContext';
 import { Center, Spinner } from '@chakra-ui/react';
 import { useEffect, useState } from 'react';
 
 export default function ProtectedRoute({ children }) {
+  const location = useLocation();
   const { isAuthenticated, user, sessionChecked, ensureSession } = useUser();
   const [requested, setRequested] = useState(false);
 
@@ -26,7 +27,7 @@ export default function ProtectedRoute({ children }) {
 
   // Refuser si pas de token ou si pas d’utilisateur côté API (logout fait dans ensureSession)
   if (!isAuthenticated || !user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
   }
 
   // Cas OK
