@@ -29,6 +29,7 @@ export const museumAPI = {
     update: (section, id, data) => apiClient.patch(`/api/museum/workspace/${encodeURIComponent(section)}/${encodeURIComponent(id)}`, { data }),
     remove: (section, id) => apiClient.delete(`/api/museum/workspace/${encodeURIComponent(section)}/${encodeURIComponent(id)}`),
     copyPlanning: (requestId, records) => apiClient.post('/api/museum/workspace/planning/copies', { requestId, records, mode: 'replace' }),
+    swapPlanning: (data) => apiClient.post('/api/museum/workspace/planning/swap', data),
   },
 
   // Statistiques globales du musée
