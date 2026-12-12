@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Box, Input, InputGroup, InputRightElement, IconButton, Spinner, Text, HStack, Badge, VStack,
-  Popover, PopoverTrigger, PopoverContent, PopoverBody, PopoverArrow, Button, useDisclosure, useToast
+  Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton,
+  FormControl, FormLabel, FormHelperText, Button, useDisclosure, useToast
 } from '@chakra-ui/react';
 import { FiBookmark, FiTrash2 } from 'react-icons/fi';
 import { searchPlaces, rememberPlace } from '../lib/routeCalc.js';
@@ -16,6 +17,10 @@ export default function AddressInput({ value, onChange, placeholder = 'Adresse',
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [bookName, setBookName] = useState('');
+  const [saveDraft, setSaveDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const nameInputRef = useRef(null);
   const timer = useRef(null);
   const requestId = useRef(0);
   const pickedRef = useRef(null);
@@ -64,22 +69,40 @@ export default function AddressInput({ value, onChange, placeholder = 'Adresse',
   };
 
   const handleSave = async () => {
-    const picked = pickedRef.current;
+    if (savingRef.current || !bookName.trim() || !saveDraft) return;
+    savingRef.current = true;
+    setSaving(true);
     try {
-      await saveAddress({ name: bookName, address: value, lat: picked?.lat, lng: picked?.lng });
+      await saveAddress({ ...saveDraft, name: bookName.trim() });
       toast({ title: 'Adresse ajoutée au carnet partagé', status: 'success', duration: 2000 });
       setBookName('');
       save.onClose();
     } catch (e) {
       toast({ title: e.message, status: 'error', duration: 3000 });
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
-  const canSave = Boolean(String(value || '').trim()) && !findBookEntry(value);
+  const savedEntry = findBookEntry(value);
+  const canSave = Boolean(String(value || '').trim()) && !savedEntry;
+  const closeSave = () => { if (!savingRef.current) save.onClose(); };
+  const openSave = () => {
+    clearTimeout(timer.current);
+    requestId.current += 1;
+    setLoading(false);
+    setOpen(false);
+    const picked = pickedRef.current;
+    setSaveDraft({ address: String(value).trim(), lat: picked?.lat, lng: picked?.lng });
+    setBookName(picked?.name || '');
+    save.onOpen();
+  };
 
   return (
     <Box position="relative" flex="1" {...rest}>
-      <InputGroup size={size}>
+      <HStack align="start" spacing={2} flexWrap={{ base: 'wrap', md: 'nowrap' }}>
+      <InputGroup size={size} minW={0} flex="1" flexBasis={{ base: '100%', md: 'auto' }}>
         <Input
           value={value}
           placeholder={placeholder}
@@ -90,28 +113,46 @@ export default function AddressInput({ value, onChange, placeholder = 'Adresse',
         />
         <InputRightElement width="auto" pr={1}>
           {loading && <Spinner size="xs" mr={1} />}
-          <Popover isOpen={save.isOpen} onClose={save.onClose} placement="bottom-end">
-            <PopoverTrigger>
-              <IconButton
-                size="xs" variant="ghost" icon={<FiBookmark />} aria-label="Ajouter au carnet d'adresses"
-                title="Ajouter au carnet d'adresses partagé" isDisabled={!canSave}
-                onClick={() => { setBookName(''); save.onToggle(); }}
-              />
-            </PopoverTrigger>
-            <PopoverContent w="260px" bg="white" borderColor="gray.200" shadow="lg" zIndex={2000}>
-              <PopoverArrow bg="white" />
-              <PopoverBody bg="white" borderRadius="md">
-                <VStack align="stretch" spacing={2}>
-                  <Text fontSize="xs" color="gray.600">Nom du lieu dans le carnet</Text>
-                  <Input size="sm" autoFocus value={bookName} placeholder="Ex : Dépôt, Musée…" onChange={(e) => setBookName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && bookName.trim()) handleSave(); }} />
-                  <Button size="sm" colorScheme="blue" isDisabled={!bookName.trim()} onClick={handleSave}>Enregistrer</Button>
-                </VStack>
-              </PopoverBody>
-            </PopoverContent>
-          </Popover>
         </InputRightElement>
       </InputGroup>
+      <Button size={size} variant="outline" colorScheme="rbe" leftIcon={<FiBookmark />}
+        flexShrink={0} isDisabled={!canSave} onClick={openSave}
+        aria-label={savedEntry ? 'Adresse déjà dans le carnet' : "Ajouter au carnet d'adresses"}>
+        {savedEntry ? 'Dans le carnet' : 'Enregistrer ce lieu'}
+      </Button>
+      </HStack>
+
+      <Modal isOpen={save.isOpen} onClose={closeSave} initialFocusRef={nameInputRef} size="lg" isCentered
+        closeOnOverlayClick={!saving} closeOnEsc={!saving}>
+        <ModalOverlay />
+        <ModalContent mx={4}>
+          <ModalHeader>Ajouter au carnet d’adresses</ModalHeader>
+          <ModalCloseButton isDisabled={saving} />
+          <Box as="form" onSubmit={event => { event.preventDefault(); handleSave(); }}>
+            <ModalBody>
+              <VStack align="stretch" spacing={5}>
+                <Box bg="gray.50" borderWidth="1px" borderRadius="md" p={3}>
+                  <Text fontSize="sm" fontWeight="bold" mb={1}>Adresse à enregistrer</Text>
+                  <Text overflowWrap="anywhere">{saveDraft?.address}</Text>
+                </Box>
+                <FormControl isRequired>
+                  <FormLabel>Nom du lieu</FormLabel>
+                  <Input ref={nameInputRef} value={bookName} placeholder="Ex. : Dépôt de Saint-Germain"
+                    isDisabled={saving} onChange={event => setBookName(event.target.value)} />
+                  <FormHelperText>Ce nom permettra de retrouver le lieu dans le carnet partagé.</FormHelperText>
+                </FormControl>
+              </VStack>
+            </ModalBody>
+            <ModalFooter gap={3} flexWrap="wrap">
+              <Button variant="ghost" onClick={closeSave} isDisabled={saving}>Annuler</Button>
+              <Button type="submit" colorScheme="rbe" leftIcon={<FiBookmark />}
+                isDisabled={!bookName.trim()} isLoading={saving} loadingText="Enregistrement…">
+                Enregistrer dans le carnet
+              </Button>
+            </ModalFooter>
+          </Box>
+        </ModalContent>
+      </Modal>
 
       {open && suggestions.length > 0 && (
         <Box
