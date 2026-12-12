@@ -2715,64 +2715,64 @@ const SiteManagement = () => {
   const sections = [
     {
       id: 'access',
-      label: '🔐 Accès utilisateurs',
+      label: 'Accès utilisateurs',
       icon: FiShield,
       render: () => <AccessManagement />,
     },
     {
       id: 'permissions',
-      label: '🛡️ Permissions',
+      label: 'Permissions',
       icon: FiLock,
       render: () => <PermissionsManagement />,
     },
     {
       id: 'notifications',
-      label: '🔔 Notifications',
+      label: 'Notifications',
       icon: FiBell,
       accessResource: 'SITE_SECTION_NOTIFICATIONS',
       render: () => <NotificationsManagement />,
     },
     {
       id: 'announcements',
-      label: '📢 Annonces d\'Accueil',
+      label: 'Annonces d\'Accueil',
       icon: FiBell,
       accessResource: 'SITE_SECTION_ANNOUNCEMENTS',
       render: () => <HomeAnnouncementsManagement />,
     },
     {
       id: 'news',
-      label: '📰 Actualités',
+      label: 'Actualités',
       icon: FiGlobe,
       accessResource: 'SITE_SECTION_NEWS',
       render: () => <NewsManagement />,
     },
     {
       id: 'emails',
-      label: '📧 Modèles d\'email',
+      label: 'Modèles d\'email',
       icon: FiMail,
       render: () => <EmailTemplateManager />,
     },
     {
       id: 'retromail-administration',
-      label: '📬 Administration RétroMail',
+      label: 'Administration RétroMail',
       icon: FiMail,
       render: () => <RetromailAdministration />,
     },
     {
       id: 'member-profiles',
-      label: '👥 Profils Adhérents',
+      label: 'Profils Adhérents',
       icon: FiUsers,
       render: () => <MemberProfilesManager />,
     },
     {
       id: 'documents',
-      label: '📄 Documents',
+      label: 'Documents',
       icon: FiActivity,
       render: () => <DocumentsManagement />,
     },
     {
       id: 'maintenance',
-      label: '🚧 Maintenance du site',
+      label: 'Maintenance du site',
       icon: FiAlertCircle,
       render: () => <SiteMaintenanceManagement />,
     },
@@ -2780,7 +2780,7 @@ const SiteManagement = () => {
       ? [
           {
             id: 'logs',
-            label: '🧾 Logs',
+            label: 'Logs',
             icon: FiActivity,
             render: () => <SiteLogsManagement />,
           },
@@ -2790,7 +2790,7 @@ const SiteManagement = () => {
       ? [
           {
             id: 'traffic-context',
-            label: '📈 Trafic et contexte',
+            label: 'Trafic et contexte',
             icon: FiTrendingUp,
             render: () => <TrafficContextManagement />,
           },
