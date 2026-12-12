@@ -56,3 +56,11 @@ export function planningTextColor(color) {
   });
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 > 0.179 ? '#000000' : '#ffffff';
 }
+
+export function planningCopies(blocks, personnel, dates) {
+  if (!blocks.length || !dates.length) throw new Error('Choisissez une cellule non vide et au moins une date.');
+  return [...new Set(dates)].sort().flatMap(date => blocks.map(item => planningInput({
+    personnel, date, ...planningTimes(item), labelId: item.labelId || '',
+    tache: item.tache || '', zone: item.zone || '', recurring: false, until: ''
+  })));
+}

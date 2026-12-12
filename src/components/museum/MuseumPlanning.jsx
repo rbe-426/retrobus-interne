@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AlertIcon, Badge, Box, Button, Checkbox, Drawer, DrawerBody, DrawerCloseButton, DrawerContent, DrawerFooter, DrawerHeader, DrawerOverlay, FormControl, FormLabel, Heading, HStack, Input, Select, SimpleGrid, Spinner, Stack, Table, Tbody, Td, Text, Th, Thead, Tr, VStack } from '@chakra-ui/react';
+import { Alert, AlertIcon, Badge, Box, Button, Checkbox, Drawer, DrawerBody, DrawerCloseButton, DrawerContent, DrawerFooter, DrawerHeader, DrawerOverlay, FormControl, FormLabel, Heading, HStack, Input, Menu, MenuButton, MenuItem, MenuList, Portal, Select, SimpleGrid, Spinner, Stack, Table, Tbody, Td, Text, Th, Thead, Tr, VStack, useToast } from '@chakra-ui/react';
 import { museumAPI } from '../../api/museum';
-import { localDate, mondayOf, shiftDate, onPlanningDate, planningDays, planningTimes, planningMinutes, planningInput, planningTextColor } from '../../lib/museumPlanning';
+import { localDate, mondayOf, shiftDate, onPlanningDate, planningDays, planningTimes, planningMinutes, planningInput, planningTextColor, planningCopies } from '../../lib/museumPlanning';
 
 const control = { bg: 'gray.800', borderColor: 'whiteAlpha.400', color: 'white' };
 const dateLabel = date => new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const hours = minutes => `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
 
 export default function MuseumPlanning({ members, staff, zones }) {
+  const toast = useToast();
   const [week, setWeek] = useState(() => mondayOf(localDate()));
   const [items, setItems] = useState([]);
   const [labels, setLabels] = useState([]);
@@ -17,6 +18,9 @@ export default function MuseumPlanning({ members, staff, zones }) {
   const [drawer, setDrawer] = useState('');
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
+  const [clipboard, setClipboard] = useState(null);
+  const [duplication, setDuplication] = useState(null);
+  const pendingCopies = useRef(new Map());
   const busyRef = useRef(false);
   const load = useCallback(async () => {
     const [planning, labelData] = await Promise.all([museumAPI.workspace.list('planning'), museumAPI.workspace.list('planning-labels')]);
@@ -36,9 +40,33 @@ export default function MuseumPlanning({ members, staff, zones }) {
   const visiblePeople = people.filter(name => name.toLowerCase().includes(search.toLowerCase()));
   const display = item => labels.find(label => label.id === item.labelId) || { nom: item.tache || item.zone || 'Affectation', color: '#475569' };
   const open = (personnel = '', date = week, item = null) => {
+    if (busyRef.current) return;
     setForm(item ? { ...item, ...planningTimes(item), legacyRecurring: !item.date, date: item.date || date, recurring: item.recurring ?? !item.date, until: item.until || '', labelId: item.labelId || '' } : { personnel, date, start: '09:00', end: '12:00', tache: '', zone: '', labelId: '', recurring: false, until: '' });
     setError(''); setDrawer('assignment');
   };
+  const copyCell = (blocks, personnel, date) => {
+    if (!blocks.length || busyRef.current) return;
+    setClipboard({ blocks: blocks.map(item => ({ ...item })), personnel, date });
+    toast({ title: `${blocks.length} créneau(x) copié(s)`, status: 'info', duration: 2000 });
+  };
+  const pasteCells = (blocks, personnel, dates) => action(async () => {
+    const records = planningCopies(blocks, personnel, dates);
+    const signature = JSON.stringify(records);
+    if (!pendingCopies.current.has(signature)) pendingCopies.current.set(signature, crypto.randomUUID());
+    const { records: saved } = await museumAPI.workspace.copyPlanning(pendingCopies.current.get(signature), records);
+    pendingCopies.current.delete(signature);
+    const ids = new Set(saved.map(item => item.id));
+    setItems(current => [...current.filter(item => !ids.has(item.id)), ...saved]);
+    setDrawer('');
+    toast({ title: `${saved.length} créneau(x) ajouté(s)`, status: 'success', duration: 3000 });
+  });
+  const openDuplication = (blocks, personnel, date) => {
+    setDuplication({ blocks: blocks.map(item => ({ ...item })), personnel, sourceDate: date, dates: [], nextDate: shiftDate(date, 1) });
+    setError(''); setDrawer('duplicate');
+  };
+  const toggleDate = date => setDuplication(current => ({
+    ...current, dates: current.dates.includes(date) ? current.dates.filter(value => value !== date) : [...current.dates, date].sort()
+  }));
   const save = () => action(async () => {
     if (drawer === 'labels') {
       if (!form.nom?.trim() || !/^#[0-9a-f]{6}$/i.test(form.color)) throw new Error('Libellé et couleur valides requis.');
@@ -77,6 +105,8 @@ export default function MuseumPlanning({ members, staff, zones }) {
       <Input {...control} placeholder="Rechercher une personne" aria-label="Rechercher une personne" value={search} onChange={event => setSearch(event.target.value)} />
       <HStack flexWrap="wrap">{labels.map(label => <Badge key={label.id} bg={label.color} color={planningTextColor(label.color)} px={3} py={1}>{label.nom}</Badge>)}</HStack>
       <Text color="whiteAlpha.700" fontSize="sm">Cliquez sur + dans une case pour ajouter un créneau, ou sur un bloc pour le modifier. ↻ = chaque semaine. Les anciennes affectations sans date restent des récurrences hebdomadaires.</Text>
+      <Text color="whiteAlpha.700" fontSize="sm">Le menu ⋯ de chaque cellule permet de copier, coller ou dupliquer sur plusieurs dates. Ctrl/Cmd+C et Ctrl/Cmd+V fonctionnent aussi sur une cellule sélectionnée.</Text>
+      {clipboard && <HStack flexWrap="wrap"><Text color="purple.200" role="status">{clipboard.blocks.length} créneau(x) copié(s) : {clipboard.personnel}, {dateLabel(clipboard.date)}. Le collage ajoute des créneaux ponctuels sans remplacer l’existant.</Text><Button size="xs" onClick={() => setClipboard(null)}>Vider la copie</Button></HStack>}
       <Box overflowX="auto" borderWidth="1px" borderColor="whiteAlpha.300" borderRadius="lg">
         <Table size="sm" sx={{ tableLayout: 'fixed', minWidth: '1350px', 'th, td': { borderColor: 'whiteAlpha.200' } }}>
           <Thead bg="gray.800"><Tr><Th w="210px" color="white" position="sticky" left={0} bg="gray.800" zIndex={2}>Personnel</Th>{days.map((date, i) => <Th key={date} color={date === localDate() ? 'purple.200' : 'white'} bg={date === localDate() ? 'purple.900' : undefined}>{planningDays[i]}<Text mt={1}>{dateLabel(date)}</Text></Th>)}<Th w="85px" color="white">Total</Th></Tr></Thead>
@@ -87,13 +117,28 @@ export default function MuseumPlanning({ members, staff, zones }) {
               {days.map(date => {
                 const blocks = items.filter(item => item.personnel === person && onPlanningDate(item, date)).sort((a, b) => planningTimes(a).start.localeCompare(planningTimes(b).start));
                 total += blocks.reduce((sum, item) => sum + planningMinutes(item), 0);
-                return <Td key={date} verticalAlign="top" p={1} bg={date === localDate() ? 'whiteAlpha.100' : 'gray.900'}>
+                return <Td key={date} verticalAlign="top" p={1} bg={date === localDate() ? 'whiteAlpha.100' : 'gray.900'}
+                  tabIndex={0} aria-label={`Cellule ${person}, ${date}`} _focusVisible={{ outline: '2px solid', outlineColor: 'purple.300', outlineOffset: '-2px' }}
+                  onKeyDown={event => {
+                    if (event.target !== event.currentTarget || !(event.ctrlKey || event.metaKey) || event.repeat || busyRef.current) return;
+                    if (event.key.toLowerCase() === 'c' && blocks.length) { event.preventDefault(); copyCell(blocks, person, date); }
+                    if (event.key.toLowerCase() === 'v' && clipboard) { event.preventDefault(); pasteCells(clipboard.blocks, person, [date]); }
+                  }}>
                   <VStack align="stretch" spacing={1}>{blocks.map(item => {
                     const label = display(item);
                     return <Button key={item.id} h="auto" minH="64px" p={2} bg={label.color} color={planningTextColor(label.color)} whiteSpace="normal" textAlign="left" justifyContent="start" _hover={{ filter: 'brightness(1.15)' }} onClick={() => open(person, date, item)} aria-label={`${person}, ${dateLabel(date)}, ${label.nom}, ${item.horaire}`}>
                       <Box><Text fontSize="xs" fontWeight="bold">{label.nom} {(item.recurring || !item.date) && '↻'}</Text><Text fontSize="xs">{item.horaire || 'Horaire à préciser'}</Text><Text fontSize="xs" fontWeight="normal">{item.zone}</Text>{item.labelId && item.tache && <Text fontSize="xs" fontWeight="normal">{item.tache}</Text>}</Box>
                     </Button>;
-                  })}<Button size="xs" variant="ghost" color="whiteAlpha.700" aria-label={`Ajouter pour ${person} le ${date}`} onClick={() => open(person, date)}>+</Button></VStack>
+                  })}<HStack justify="space-between">
+                    <Button size="xs" variant="ghost" color="whiteAlpha.700" aria-label={`Ajouter pour ${person} le ${date}`} onClick={() => open(person, date)}>+</Button>
+                    <Menu isLazy><MenuButton as={Button} size="xs" variant="ghost" color="whiteAlpha.800" isDisabled={busy} aria-label={`Actions pour ${person} le ${date}`}>⋯</MenuButton>
+                      <Portal><MenuList bg="gray.800" color="white" borderColor="whiteAlpha.400" sx={{ button: { bg: 'gray.800', _focus: { bg: 'gray.700' }, _hover: { bg: 'gray.700' } } }}>
+                        <MenuItem isDisabled={!blocks.length} onClick={() => copyCell(blocks, person, date)}>Copier la cellule</MenuItem>
+                        <MenuItem isDisabled={!clipboard} onClick={() => pasteCells(clipboard.blocks, person, [date])}>Coller les créneaux</MenuItem>
+                        <MenuItem isDisabled={!blocks.length} onClick={() => openDuplication(blocks, person, date)}>Dupliquer sur plusieurs dates</MenuItem>
+                      </MenuList></Portal>
+                    </Menu>
+                  </HStack></VStack>
                 </Td>;
               })}
               <Td color="white" verticalAlign="top">{hours(total)}</Td>
@@ -106,9 +151,18 @@ export default function MuseumPlanning({ members, staff, zones }) {
     </>}
     <Drawer isOpen={Boolean(drawer)} onClose={close} size="md" closeOnOverlayClick={!busy} closeOnEsc={!busy}>
       <DrawerOverlay /><DrawerContent bg="gray.900" color="white"><DrawerCloseButton isDisabled={busy} />
-        <DrawerHeader>{drawer === 'labels' ? 'Libellés & couleurs' : form.id ? 'Modifier l’affectation' : 'Nouvelle affectation'}</DrawerHeader>
+        <DrawerHeader>{drawer === 'duplicate' ? 'Dupliquer la cellule' : drawer === 'labels' ? 'Libellés & couleurs' : form.id ? 'Modifier l’affectation' : 'Nouvelle affectation'}</DrawerHeader>
         <DrawerBody><VStack align="stretch" spacing={4}>{alert}
-          {drawer === 'labels' ? <>
+          {drawer === 'duplicate' && duplication ? <>
+            <Text>{duplication.blocks.length} créneau(x) du {dateLabel(duplication.sourceDate)} à copier.</Text>
+            <FormControl><FormLabel>Personnel destinataire</FormLabel><Input {...control} aria-label="Personnel destinataire" isDisabled={busy} value={duplication.personnel} onChange={event => setDuplication({ ...duplication, personnel: event.target.value })} list="museum-copy-people" /><datalist id="museum-copy-people">{people.map(name => <option key={name} value={name} />)}</datalist></FormControl>
+            <Text fontWeight="bold">Dates de la semaine affichée</Text>
+            {days.map(date => <Checkbox key={date} isDisabled={busy} isChecked={duplication.dates.includes(date)} onChange={() => toggleDate(date)}>{planningDays[(new Date(`${date}T12:00:00`).getDay() + 6) % 7]} {dateLabel(date)}</Checkbox>)}
+            <FormControl><FormLabel>Autre date</FormLabel><HStack><Input {...control} aria-label="Autre date" type="date" isDisabled={busy} value={duplication.nextDate} onChange={event => setDuplication({ ...duplication, nextDate: event.target.value })} /><Button isDisabled={busy || !duplication.nextDate || duplication.dates.includes(duplication.nextDate)} onClick={() => toggleDate(duplication.nextDate)}>Ajouter la date</Button></HStack></FormControl>
+            <Text>{duplication.dates.length} date(s) sélectionnée(s) — {duplication.dates.length * duplication.blocks.length} créneau(x) à ajouter.</Text>
+            {duplication.dates.map(date => <HStack key={date} justify="space-between"><Text>{dateLabel(date)} {date.slice(0, 4)}</Text><Button size="xs" isDisabled={busy} aria-label={`Retirer le ${date}`} onClick={() => toggleDate(date)}>Retirer</Button></HStack>)}
+            <Alert status="info" color="gray.900"><AlertIcon />Les créneaux existants sont conservés, même en cas de chevauchement. Les copies sont ponctuelles, sans récurrence hebdomadaire.</Alert>
+          </> : drawer === 'labels' ? <>
             {labels.map(label => <Button key={label.id} bg={label.color} color={planningTextColor(label.color)} onClick={() => setForm(label)}>{label.nom} — modifier</Button>)}
             <Button variant="outline" onClick={() => setForm({ nom: '', color: '#7c3aed' })}>Nouveau libellé</Button>
             <FormControl><FormLabel>Libellé</FormLabel><Input aria-label="Libellé" {...control} value={form.nom || ''} onChange={event => setForm({ ...form, nom: event.target.value })} placeholder="Accueil, atelier, repos…" /></FormControl>
@@ -119,7 +173,7 @@ export default function MuseumPlanning({ members, staff, zones }) {
             <FormControl><FormLabel>{form.legacyRecurring && form.recurring ? 'Date repère (jour de la semaine)' : form.recurring ? 'Date de début de la série' : 'Date'}</FormLabel><Input {...control} aria-label="Date" type="date" value={form.date || ''} onChange={event => setForm({ ...form, date: event.target.value })} /></FormControl>
             {form.legacyRecurring && form.recurring && <Text fontSize="sm">Ancienne série sans date de début : elle reste applicable aux semaines passées et futures.</Text>}
             <SimpleGrid columns={2} spacing={3}>{[['start', 'Début'], ['end', 'Fin']].map(([key, title]) => <FormControl key={key}><FormLabel>{title}</FormLabel><Input {...control} aria-label={title} type="time" value={form[key] || ''} onChange={event => setForm({ ...form, [key]: event.target.value })} /></FormControl>)}</SimpleGrid>
-            <FormControl><FormLabel>Libellé d’affectation</FormLabel><Select {...control} aria-label="Libellé d’affectation" value={form.labelId || ''} onChange={event => setForm({ ...form, labelId: event.target.value })}><option value="">Sans libellé</option>{labels.map(label => <option key={label.id} value={label.id}>{label.nom}</option>)}</Select></FormControl>
+            <FormControl><FormLabel>Libellé d’affectation</FormLabel><Select {...control} sx={{ option: { bg: 'gray.800', color: 'white' } }} aria-label="Libellé d’affectation" value={form.labelId || ''} onChange={event => setForm({ ...form, labelId: event.target.value })}><option value="">Sans libellé</option>{labels.map(label => <option key={label.id} value={label.id}>{label.nom}</option>)}</Select></FormControl>
             <FormControl><FormLabel>Zone</FormLabel><Input {...control} aria-label="Zone" list="museum-planning-zones" value={form.zone || ''} onChange={event => setForm({ ...form, zone: event.target.value })} /><datalist id="museum-planning-zones">{[...new Set([...zones.map(zone => zone.nom), ...items.map(item => item.zone)].filter(Boolean))].map(zone => <option key={zone} value={zone} />)}</datalist></FormControl>
             <FormControl><FormLabel>Tâche / précision</FormLabel><Input {...control} aria-label="Tâche / précision" value={form.tache || ''} onChange={event => setForm({ ...form, tache: event.target.value })} /></FormControl>
             <Checkbox isChecked={Boolean(form.recurring)} onChange={event => setForm({ ...form, recurring: event.target.checked })}>Répéter chaque semaine</Checkbox>
@@ -127,7 +181,7 @@ export default function MuseumPlanning({ members, staff, zones }) {
             {overlaps && <Alert status="warning" color="gray.900"><AlertIcon />Un autre créneau chevauche ces horaires à la date sélectionnée.</Alert>}
           </>}
         </VStack></DrawerBody>
-        <DrawerFooter gap={2} flexWrap="wrap">{drawer === 'assignment' && form.id && <Button colorScheme="red" variant="outline" isDisabled={busy} onClick={remove}>Supprimer</Button>}<Button isDisabled={busy} onClick={close}>Fermer</Button><Button colorScheme="purple" isLoading={busy} onClick={save}>Enregistrer</Button></DrawerFooter>
+        <DrawerFooter gap={2} flexWrap="wrap">{drawer === 'assignment' && form.id && <Button colorScheme="red" variant="outline" isDisabled={busy} onClick={remove}>Supprimer</Button>}<Button isDisabled={busy} onClick={close}>Fermer</Button>{drawer === 'duplicate' ? <Button colorScheme="purple" isLoading={busy} isDisabled={!duplication?.dates.length || !duplication.personnel.trim()} onClick={() => pasteCells(duplication.blocks, duplication.personnel, duplication.dates)}>Dupliquer</Button> : <Button colorScheme="purple" isLoading={busy} onClick={save}>Enregistrer</Button>}</DrawerFooter>
       </DrawerContent>
     </Drawer>
   </VStack>;
