@@ -12,6 +12,35 @@ export function insuranceStatus(data) {
   return data?.attestationPath ? 'incomplete' : 'missing';
 }
 
+export function downloadAdministrativePdf(stored, filename, baseURL = '') {
+  if (typeof stored !== 'string' || !stored.trim()) {
+    throw new Error('Aucun PDF enregistré.');
+  }
+  let objectUrl;
+  let link;
+  try {
+    let href;
+    if (/^https?:\/\//i.test(stored)) href = stored;
+    else if (/^\/uploads\//.test(stored)) href = `${baseURL}${stored}`;
+    else {
+      const base64 = stored.startsWith('data:') ? stored.split(',')[1] : stored;
+      const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+      objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      href = objectUrl;
+    }
+    link = document.createElement('a');
+    link.href = href;
+    link.download = filename;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+  } finally {
+    link?.remove();
+    if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+  }
+}
+
 export function readAdministrativePdf(file) {
   return new Promise((resolve, reject) => {
     if (!file?.size || (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf')) {

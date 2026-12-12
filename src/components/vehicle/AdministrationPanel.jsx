@@ -6,7 +6,23 @@ import {
 } from '@chakra-ui/react';
 import { DeleteIcon, DownloadIcon, EditIcon } from '@chakra-ui/icons';
 import { apiClient } from '../../api/config';
-import { readAdministrativePdf, insuranceFormValues, insuranceStatus } from '../../lib/administrativeDocuments';
+import { readAdministrativePdf, downloadAdministrativePdf, insuranceFormValues, insuranceStatus } from '../../lib/administrativeDocuments';
+
+function AdministrativePdfDownload({ stored, filename, children }) {
+  const toast = useToast();
+  return (
+    <Button size="sm" variant="outline" leftIcon={<DownloadIcon />}
+      onClick={() => {
+        try {
+          downloadAdministrativePdf(stored, filename, apiClient.baseURL);
+        } catch (error) {
+          toast({ status: 'error', title: 'Téléchargement impossible', description: error.message });
+        }
+      }}>
+      {children}
+    </Button>
+  );
+}
 
 function usePdfImport(setForm) {
   const toast = useToast();
@@ -319,11 +335,13 @@ const VehicleAdministrationPanel = ({ parc, onLoaded }) => {
                 onChange={(e) => handleFileChange(e, 'oldCGPath')}
               />
               {data?.oldCGPath && (
-                <HStack mt={2}>
+                <HStack mt={2} wrap="wrap">
                   <Badge colorScheme={data.oldCGBarred ? 'red' : 'yellow'}>
                     {data.oldCGBarred ? 'Barrée ✓' : 'Barrée ✗'}
                   </Badge>
-                  <Button size="sm" leftIcon={<DownloadIcon />}>Télécharger</Button>
+                  <AdministrativePdfDownload stored={data.oldCGPath} filename={`carte-grise-ancienne-${parc}.pdf`}>
+                    Télécharger l’ancienne CG
+                  </AdministrativePdfDownload>
                 </HStack>
               )}
             </FormControl>
@@ -336,6 +354,14 @@ const VehicleAdministrationPanel = ({ parc, onLoaded }) => {
                 isDisabled={reading || saving}
                 onChange={(e) => handleFileChange(e, 'newCGPath')}
               />
+              {data?.newCGPath && (
+                <HStack mt={2} wrap="wrap">
+                  <Badge colorScheme="green">PDF enregistré</Badge>
+                  <AdministrativePdfDownload stored={data.newCGPath} filename={`carte-grise-nouvelle-${parc}.pdf`}>
+                    Télécharger la nouvelle CG
+                  </AdministrativePdfDownload>
+                </HStack>
+              )}
             </FormControl>
 
             <FormControl>
@@ -452,36 +478,9 @@ const VehicleAdministrationPanel = ({ parc, onLoaded }) => {
               {data?.attestationPath && (
                 <HStack mt={2} wrap="wrap">
                   <Badge colorScheme="green">PDF enregistré</Badge>
-                  <Button size="sm" variant="outline" leftIcon={<DownloadIcon />}
-                    onClick={() => {
-                      let objectUrl;
-                      try {
-                        const stored = data.attestationPath;
-                        let href;
-                        if (/^https?:\/\//i.test(stored)) href = stored;
-                        else if (/^\/uploads\//.test(stored)) href = `${apiClient.baseURL}${stored}`;
-                        else {
-                          const base64 = stored.startsWith('data:') ? stored.split(',')[1] : stored;
-                          const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
-                          objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-                          href = objectUrl;
-                        }
-                        const link = document.createElement('a');
-                        link.href = href;
-                        link.download = `assurance-${parc}.pdf`;
-                        link.target = '_blank';
-                        link.rel = 'noopener noreferrer';
-                        document.body.appendChild(link);
-                        link.click();
-                        link.remove();
-                      } catch (error) {
-                        toast({ status: 'error', title: 'Téléchargement impossible', description: error.message });
-                      } finally {
-                        if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
-                      }
-                    }}>
+                  <AdministrativePdfDownload stored={data.attestationPath} filename={`assurance-${parc}.pdf`}>
                     Télécharger l’attestation
-                  </Button>
+                  </AdministrativePdfDownload>
                 </HStack>
               )}
               <Text fontSize="xs" color="gray.600" mt={1}>
