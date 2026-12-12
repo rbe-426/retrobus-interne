@@ -11,7 +11,7 @@ import {
   Progress, Tag, TagLabel, TagCloseButton, Wrap, WrapItem, List, ListItem, ListIcon,
   Accordion, AccordionItem, AccordionButton, AccordionPanel, AccordionIcon,
   Menu, MenuButton, MenuList, MenuItem, MenuDivider,
-  Breadcrumb, BreadcrumbItem, BreadcrumbLink
+  Breadcrumb, BreadcrumbItem, BreadcrumbLink, Alert, AlertIcon
 } from '@chakra-ui/react';
 import {
   FiLogOut, FiCheckCircle, FiClock, FiUser, FiPackage, FiLayers, FiUsers, FiCalendar,
@@ -25,7 +25,6 @@ import MuseumPlanning from '../components/museum/MuseumPlanning';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getStoredCSRFToken } from '../lib/csrfClient';
 import { museumAPI } from '../api/museum';
-import { membersAPI } from '../api/members';
 import { stocksAPI } from '../api/stocks';
 import { apiClient } from '../api/config';
 
@@ -102,14 +101,6 @@ const DEMO_DOCS = [
   { id: 1, titre: 'Manuel technique Renault TN6C', type: 'Manuel', annee: 1952, auteur: 'Renault Véhicules Industriels', pages: 248, emplacement: 'Biblio-A12', numerise: true },
   { id: 2, titre: 'Plans carrosserie Chausson APU53', type: 'Plans', annee: 1955, auteur: 'Chausson', pages: 45, emplacement: 'Biblio-B05', numerise: false },
   { id: 3, titre: 'Revue Autocar n°234', type: 'Revue', annee: 1968, auteur: 'Presse spécialisée', pages: 96, emplacement: 'Biblio-C18', numerise: true },
-];
-
-// Bénévoles de l'association
-const DEMO_STAFF = [
-  { id: 1, nom: 'Martin Dupont', role: 'Mécanicien', competences: ['Mécanique diesel', 'Électricité', 'Soudure'], disponibilite: 'Samedi', tel: '06 12 34 56 78', adhesion: '2018' },
-  { id: 2, nom: 'Sophie Bernard', role: 'Guide', competences: ['Médiation', 'Histoire du transport', 'Anglais'], disponibilite: 'Dimanche', tel: '06 23 45 67 89', adhesion: '2020' },
-  { id: 3, nom: 'Jean Moreau', role: 'Carrossier', competences: ['Carrosserie', 'Peinture', 'Tôlerie'], disponibilite: 'Mercredi/Samedi', tel: '06 34 56 78 90', adhesion: '2019' },
-  { id: 4, nom: 'Claire Lefebvre', role: 'Archiviste', competences: ['Documentation', 'Numérisation', 'Catalogage'], disponibilite: 'Vendredi', tel: '06 45 67 89 01', adhesion: '2021' },
 ];
 
 // Sorties et événements
@@ -326,7 +317,12 @@ export default function LeMusee() {
   const [facingZones, setFacingZones] = useState([]);
   const [floors, setFloors] = useState([]);
   const [staff, setStaff] = useState([]);
-  const [rbeMembers, setRbeMembers] = useState([]);
+  const [teamLoading, setTeamLoading] = useState(false);
+  const [teamError, setTeamError] = useState('');
+  const [unlinkedStaffCount, setUnlinkedStaffCount] = useState(0);
+  const [savingStaff, setSavingStaff] = useState(false);
+  const staffSavingRef = useRef(false);
+  const rbeMembers = staff.map(person => ({ id: person.id, name: person.nom, email: person.email, phone: person.tel }));
 
   // États pour l'accueil visiteurs
   const [visitorForm, setVisitorForm] = useState({ nom: '', nbPersonnes: 1, motif: 'Visite libre', tarif: 'Adulte', montant: 9.00 });
@@ -557,7 +553,7 @@ export default function LeMusee() {
           loadVehicles();
           loadStockItems();
           loadMuseumWorkspace();
-          loadRbeMembers();
+          loadMuseumTeam();
         } else {
           localStorage.removeItem('musee_token');
           onOpen();
@@ -657,18 +653,22 @@ export default function LeMusee() {
     }
   };
 
-  const loadRbeMembers = async () => {
+  const loadMuseumTeam = async () => {
+    setTeamLoading(true);
+    setTeamError('');
     try {
-      const { members = [] } = await membersAPI.getAll();
-      setRbeMembers(members.map((member) => ({
-        id: member.id,
-        name: [member.firstName, member.lastName].filter(Boolean).join(' ') || member.name || member.email,
-        email: member.email || '',
-        phone: member.phone || member.telephone || '',
-      })));
+      const { records, unlinkedCount } = await museumAPI.getTeam();
+      if (!Array.isArray(records)) throw new Error('Réponse annuaire Musée invalide.');
+      setStaff(records);
+      setUnlinkedStaffCount(unlinkedCount);
+      return true;
     } catch (error) {
-      console.error('Erreur chargement adhérents RBE:', error);
-      setRbeMembers([]);
+      console.error('Erreur synchronisation équipe Musée:', error);
+      setStaff([]);
+      setTeamError(error.message);
+      return false;
+    } finally {
+      setTeamLoading(false);
     }
   };
 
@@ -702,7 +702,6 @@ export default function LeMusee() {
     loadMuseumSection('events', setEvents, DEMO_EVENTS),
     loadMuseumSection('facing', setFacingZones, DEMO_FACING_ZONES),
     loadMuseumSection('floor', setFloors, DEMO_FLOORS),
-    loadMuseumSection('staff', setStaff, DEMO_STAFF),
     loadMuseumSection('visitors', setVisitorsToday),
     loadMuseumSection('reservations', setReservations),
     loadMuseumSection('tickets', setBillets, DEMO_BILLETS),
@@ -978,8 +977,29 @@ export default function LeMusee() {
 
   // Gestion Staff
   const saveStaff = async () => {
-    try { await saveMuseumRecord('staff', { ...formData, id: editingItem?.id }, setStaff, staffDrawer.onClose, 'Membre ajouté', 'Membre modifié'); }
+    if (staffSavingRef.current) return;
+    staffSavingRef.current = true;
+    setSavingStaff(true);
+    try {
+      if (!editingItem || !staff.some(person => person.id === editingItem.id)) throw new Error('Choisissez une personne synchronisée avec l’annuaire.');
+      const data = {
+        memberId: editingItem.memberId, userId: editingItem.userId,
+        role: formData.role || '', competences: (formData.competences || []).map(value => value.trim()).filter(Boolean), disponibilite: formData.disponibilite || ''
+      };
+      const { record } = editingItem.settingsId
+        ? await museumAPI.workspace.update('staff', editingItem.settingsId, data)
+        : await museumAPI.workspace.create('staff', data);
+      setEditingItem(current => ({ ...current, settingsId: record.id }));
+      if (!await loadMuseumTeam()) {
+        toast({ title: 'Configuration enregistrée, synchronisation à réessayer', status: 'warning' });
+        staffDrawer.onClose();
+        return;
+      }
+      staffDrawer.onClose();
+      toast({ title: 'Configuration Musée enregistrée', status: 'success' });
+    }
     catch (error) { toast({ title: 'Enregistrement impossible', description: error.message, status: 'error' }); }
+    finally { staffSavingRef.current = false; setSavingStaff(false); }
   };
 
   // ========== FONCTIONS NOUVEAUX MODULES ==========
@@ -2279,9 +2299,13 @@ export default function LeMusee() {
                   {renderMuseumBreadcrumb('Équipe')}
                   <Flex justify="space-between" align="center">
                     <Heading size="lg" color="white"><HStack><FiUsers /><Text>Gestion de la Main d'œuvre</Text></HStack></Heading>
-                    <Button leftIcon={<FiPlus />} colorScheme="green" onClick={() => { setEditingItem(null); setFormData({ nom: '', role: '', competences: [], disponibilite: 'Temps plein', tel: '' }); staffDrawer.onOpen(); }}>Ajouter un membre</Button>
+                    <Button colorScheme="green" isLoading={teamLoading} onClick={loadMuseumTeam}>Synchroniser l’annuaire</Button>
                   </Flex>
-
+                  <Text color="whiteAlpha.700">Tous les adhérents et bénévoles de l’annuaire sont affichés automatiquement. Les identités et coordonnées se modifient dans l’annuaire, pas dans le Musée.</Text>
+                  {teamError && <Alert status="error" color="gray.900"><AlertIcon />{teamError}</Alert>}
+                  {teamLoading && <Spinner color="white" />}
+                  {!teamLoading && !teamError && !staff.length && <Text color="whiteAlpha.700">Aucun adhérent ou bénévole dans l’annuaire.</Text>}
+                  {!teamLoading && !teamError && unlinkedStaffCount > 0 && <Text color="whiteAlpha.600" fontSize="sm">{unlinkedStaffCount} ancienne(s) fiche(s) non rattachée(s) ou en doublon conservée(s), mais non affichée(s).</Text>}
                   <SimpleGrid columns={{ base: 1, md: 2 }} gap={6}>
                     {staff.map(member => (
                       <Card key={member.id} bg="whiteAlpha.100" borderColor="whiteAlpha.300" borderWidth="1px">
@@ -2290,17 +2314,17 @@ export default function LeMusee() {
                             <Avatar name={member.nom} size="lg" />
                             <VStack align="start" flex="1" spacing={2}>
                               <Heading size="sm" color="white">{member.nom}</Heading>
-                              <Badge colorScheme="purple">{member.role}</Badge>
+                              <HStack><Badge colorScheme="blue">{member.source}</Badge>{member.role && <Badge colorScheme="purple">{member.role}</Badge>}</HStack>
                               <Wrap spacing={1}>
                                 {member.competences.map((comp, i) => (
                                   <WrapItem key={i}><Tag size="sm" colorScheme="blue">{comp}</Tag></WrapItem>
                                 ))}
                               </Wrap>
-                              <Text color="whiteAlpha.700" fontSize="sm">📞 {member.tel}</Text>
-                              <Badge colorScheme={member.disponibilite === 'Temps plein' ? 'green' : 'orange'}>{member.disponibilite}</Badge>
+                              {member.email && <Text color="whiteAlpha.700" fontSize="sm">{member.email}</Text>}
+                              {member.tel && <Text color="whiteAlpha.700" fontSize="sm">📞 {member.tel}</Text>}
+                              {member.disponibilite && <Badge colorScheme={member.disponibilite === 'Temps plein' ? 'green' : 'orange'}>{member.disponibilite}</Badge>}
                               <HStack spacing={2} mt={2}>
-                                <IconButton size="sm" icon={<FiEdit2 />} colorScheme="blue" variant="ghost" onClick={() => { setEditingItem(member); setFormData(member); staffDrawer.onOpen(); }} />
-                                <IconButton size="sm" icon={<FiTrash2 />} colorScheme="red" variant="ghost" onClick={() => { if (confirm('Supprimer ce membre ?')) removeMuseumRecord('staff', member.id, setStaff, 'Membre supprimé').catch((error) => toast({ title: 'Suppression impossible', description: error.message, status: 'error' })); }} />
+                                <Button size="sm" leftIcon={<FiEdit2 />} colorScheme="blue" variant="outline" isDisabled={teamLoading} onClick={() => { setEditingItem(member); setFormData(member); staffDrawer.onOpen(); }}>Configurer au Musée</Button>
                               </HStack>
                             </VStack>
                           </Flex>
@@ -2995,15 +3019,15 @@ export default function LeMusee() {
       </Drawer>
 
       {/* Drawer Staff/Bénévoles */}
-      <Drawer isOpen={staffDrawer.isOpen} placement='right' onClose={staffDrawer.onClose} size='lg'>
+      <Drawer isOpen={staffDrawer.isOpen} placement='right' onClose={() => { if (!staffSavingRef.current) staffDrawer.onClose(); }} size='lg' closeOnOverlayClick={!savingStaff} closeOnEsc={!savingStaff}>
         <DrawerOverlay />
         <DrawerContent bg="gray.900" color="white">
-          <DrawerCloseButton />
+          <DrawerCloseButton isDisabled={savingStaff} />
           <DrawerHeader borderBottomWidth='1px' borderColor="whiteAlpha.200">
             <HStack>
               <FiUsers />
               <VStack align="start" spacing={0}>
-                <Heading size="md">{editingItem ? 'Modifier le bénévole' : 'Nouveau bénévole'}</Heading>
+                <Heading size="md">Configuration au Musée</Heading>
                 <Text fontSize="sm" color="whiteAlpha.600">Association Rétrobus Essonne</Text>
               </VStack>
             </HStack>
@@ -3014,14 +3038,9 @@ export default function LeMusee() {
               <Box>
                 <Heading size="sm" mb={3} color="whiteAlpha.800">Identité</Heading>
                 <FormControl>
-                  <FormLabel>Adhérent RBE</FormLabel>
-                  <Select value={formData.memberId || ''} onChange={(e) => {
-                    const member = rbeMembers.find((item) => item.id === e.target.value);
-                    setFormData({ ...formData, memberId: member?.id || '', nom: member?.name || '', tel: member?.phone || formData.tel || '' });
-                  }} bg="gray.800" borderColor="whiteAlpha.300" color="white" _hover={{ borderColor: 'whiteAlpha.400' }} sx={{'option': {background: '#1a202c'}}}>
-                    <option value="">Sélectionner un adhérent...</option>
-                    {rbeMembers.map((member) => <option key={member.id} value={member.id}>{member.name}{member.email ? ` - ${member.email}` : ''}</option>)}
-                  </Select>
+                  <FormLabel>Adhérent / bénévole synchronisé</FormLabel>
+                  <Input value={editingItem?.nom || ''} isReadOnly />
+                  <Text fontSize="sm" color="whiteAlpha.700">Identité et coordonnées provenant de l’annuaire.</Text>
                 </FormControl>
               </Box>
 
@@ -3045,6 +3064,10 @@ export default function LeMusee() {
                     <Input value={formData.disponibilite || ''} onChange={(e) => setFormData({...formData, disponibilite: e.target.value})} placeholder="Samedi, Mercredi..." />
                   </FormControl>
                 </Grid>
+                <FormControl mt={4}>
+                  <FormLabel>Compétences (séparées par des virgules)</FormLabel>
+                  <Input value={(formData.competences || []).join(',')} onChange={event => setFormData({ ...formData, competences: event.target.value.split(',') })} />
+                </FormControl>
               </Box>
 
               <Divider borderColor="whiteAlpha.300" />
@@ -3053,15 +3076,15 @@ export default function LeMusee() {
                 <Heading size="sm" mb={3} color="whiteAlpha.800">Contact</Heading>
                 <FormControl>
                   <FormLabel>Téléphone</FormLabel>
-                  <Input value={formData.tel || ''} onChange={(e) => setFormData({...formData, tel: e.target.value})} placeholder="06 12 34 56 78" />
+                  <Input value={editingItem?.tel || ''} isReadOnly placeholder="Non renseigné dans l’annuaire" />
                 </FormControl>
               </Box>
             </VStack>
           </DrawerBody>
 
           <DrawerFooter borderTopWidth='1px' borderColor="whiteAlpha.200">
-            <Button variant='outline' mr={3} onClick={staffDrawer.onClose}>Annuler</Button>
-            <Button colorScheme='green' leftIcon={<FiSave />} onClick={saveStaff}>Enregistrer</Button>
+            <Button variant='outline' mr={3} isDisabled={savingStaff} onClick={staffDrawer.onClose}>Annuler</Button>
+            <Button colorScheme='green' leftIcon={<FiSave />} isLoading={savingStaff} onClick={saveStaff}>Enregistrer</Button>
           </DrawerFooter>
         </DrawerContent>
       </Drawer>

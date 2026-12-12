@@ -12,6 +12,7 @@ const toQuery = (params = {}) => {
 };
 
 export const museumAPI = {
+  getTeam: () => apiClient.get('/api/museum/team'),
   ticketing: {
     quote: (data) => apiClient.post('/api/museum/ticketing/quote', data),
     reserve: (data) => apiClient.post('/api/museum/ticketing/reservations', data),
@@ -27,7 +28,7 @@ export const museumAPI = {
     create: (section, data) => apiClient.post(`/api/museum/workspace/${encodeURIComponent(section)}`, { data }),
     update: (section, id, data) => apiClient.patch(`/api/museum/workspace/${encodeURIComponent(section)}/${encodeURIComponent(id)}`, { data }),
     remove: (section, id) => apiClient.delete(`/api/museum/workspace/${encodeURIComponent(section)}/${encodeURIComponent(id)}`),
-    copyPlanning: (requestId, records) => apiClient.post('/api/museum/workspace/planning/copies', { requestId, records }),
+    copyPlanning: (requestId, records) => apiClient.post('/api/museum/workspace/planning/copies', { requestId, records, mode: 'replace' }),
   },
 
   // Statistiques globales du musée

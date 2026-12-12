@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mondayOf, shiftDate, onPlanningDate, planningInput, planningMinutes, planningTimes, planningTextColor, planningCopies } from '../src/lib/museumPlanning.js';
+import { mondayOf, shiftDate, onPlanningDate, planningInput, planningMinutes, planningTimes, planningTextColor, planningCopies, planningKind } from '../src/lib/museumPlanning.js';
 
 test('weekly navigation handles Sunday, year boundaries and daylight saving changes', () => {
   assert.equal(mondayOf('2027-01-03'), '2026-12-28');
@@ -67,4 +67,29 @@ test('split shifts retain pause duration and invalid times cannot be saved', () 
   for (const patch of [{ end: '08:00' }, { end: '25:00' }, { end: '12:75' }, { date: '2026-02-30' }, { personnel: '' }, { recurring: true, until: '2026-12-01' }]) assert.throws(() => planningInput({ ...form, ...patch }));
   assert.equal(planningTextColor('#ffff00'), '#000000');
   assert.equal(planningTextColor('#111111'), '#ffffff');
+});
+
+test('break and rest blocks contribute zero without subtracting overlapping work', () => {
+  const labels = [{ id: 'pause', nom: ' PAUSE ' }, { id: 'rest', nom: 'Repos' }, { id: 'meal', nom: 'Déjeuner', kind: 'break' }];
+  const work = { horaire: '09:00-17:00', tache: 'Accueil' };
+  const blocks = [work, { horaire: '12:00-13:00', labelId: 'pause' }, { horaire: '09:00-17:00', labelId: 'rest' }];
+  assert.equal(blocks.reduce((sum, item) => sum + planningMinutes(item, labels), 0), 480);
+  assert.equal(planningMinutes({ ...work, labelId: 'meal' }, labels), 0);
+  assert.equal(planningMinutes({ ...work, kind: 'break' }, labels), 0);
+  assert.equal(planningMinutes({ ...work, tache: 'REPOS' }), 0);
+  assert.equal(planningMinutes({ ...work, labelId: 'pause', kind: 'work' }, labels), 480);
+  assert.equal(planningMinutes(work), 480);
+});
+
+test('changing label kind updates totals and copy/paste retains explicit break or inherited rest', () => {
+  const labels = [{ id: 'label', nom: 'Indisponible', kind: 'work' }];
+  const block = { labelId: 'label', horaire: '09:00-12:00' };
+  assert.equal(planningMinutes(block, labels), 180);
+  labels[0].kind = 'rest';
+  assert.equal(planningMinutes(block, labels), 0);
+  const copies = planningCopies([block, { ...block, kind: 'break' }], 'Test', ['2026-12-15']);
+  assert.equal(planningKind(copies[0], labels), 'rest');
+  assert.equal(planningKind(copies[1], labels), 'break');
+  assert.equal(copies.reduce((sum, item) => sum + planningMinutes(item, labels), 0), 0);
+  assert.throws(() => planningInput({ personnel: 'Test', date: '2026-12-15', start: '09:00', end: '12:00', tache: 'Accueil', kind: 'invalid' }));
 });

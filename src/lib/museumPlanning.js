@@ -17,6 +17,7 @@ export function mondayOf(value) {
 }
 
 export function onPlanningDate(item, date) {
+  if (item.excludedDates?.includes(date)) return false;
   const day = planningDays[(new Date(`${date}T12:00:00`).getDay() + 6) % 7];
   if (!item.date) return item.jour === day && (!item.until || date <= item.until);
   if (!item.recurring) return item.date === date;
@@ -29,7 +30,19 @@ export function planningTimes(item) {
   return { start: item.start || (match ? `${match[1].padStart(2, '0')}:${match[2]}` : ''), end: item.end || (match ? `${match[3].padStart(2, '0')}:${match[4]}` : '') };
 }
 
-export function planningMinutes(item) {
+export function planningLabelKind(label) {
+  if (['work', 'break', 'rest'].includes(label?.kind)) return label.kind;
+  const name = String(label?.nom || '').trim().toUpperCase();
+  return name === 'PAUSE' ? 'break' : name === 'REPOS' ? 'rest' : 'work';
+}
+
+export function planningKind(item, labels = []) {
+  if (['work', 'break', 'rest'].includes(item.kind)) return item.kind;
+  return planningLabelKind(labels.find(label => label.id === item.labelId) || { nom: item.tache });
+}
+
+export function planningMinutes(item, labels = []) {
+  if (planningKind(item, labels) !== 'work') return 0;
   const { start, end } = planningTimes(item);
   if (!timePattern.test(start) || !timePattern.test(end)) return 0;
   const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -40,6 +53,7 @@ export function planningInput(form) {
   const isDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && localDate(new Date(`${value}T12:00:00`)) === value;
   if (!form.personnel?.trim() || !isDate(form.date)) throw new Error('Choisissez une personne et une date valide.');
   if (!form.tache?.trim() && !form.labelId) throw new Error('Choisissez un libellé ou renseignez une tâche.');
+  if (form.kind && !['work', 'break', 'rest'].includes(form.kind)) throw new Error('Nature du créneau invalide.');
   if (![form.start, form.end].every(value => timePattern.test(value)) || form.end <= form.start) throw new Error('L’heure de fin doit être après le début, le même jour.');
   if (form.recurring && form.until && (!isDate(form.until) || form.until < form.date)) throw new Error('La fin de récurrence doit être après la première date.');
   const { id: _id, legacyRecurring, ...data } = form;
@@ -61,6 +75,6 @@ export function planningCopies(blocks, personnel, dates) {
   if (!blocks.length || !dates.length) throw new Error('Choisissez une cellule non vide et au moins une date.');
   return [...new Set(dates)].sort().flatMap(date => blocks.map(item => planningInput({
     personnel, date, ...planningTimes(item), labelId: item.labelId || '',
-    tache: item.tache || '', zone: item.zone || '', recurring: false, until: ''
+    tache: item.tache || '', zone: item.zone || '', kind: item.kind || '', recurring: false, until: ''
   })));
 }
