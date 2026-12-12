@@ -20,6 +20,7 @@ import {
   FiFileText, FiSettings, FiActivity, FiHome, FiUserCheck, FiDollarSign, FiTag, FiPercent
 } from 'react-icons/fi';
 import MuseeLoginModal from '../components/MuseeLoginModal';
+import MuseumTicketing from '../components/museum/MuseumTicketing';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getStoredCSRFToken } from '../lib/csrfClient';
 import { museumAPI } from '../api/museum';
@@ -705,7 +706,7 @@ export default function LeMusee() {
     loadMuseumSection('staff', setStaff, DEMO_STAFF),
     loadMuseumSection('planning', setPlanning, DEMO_PLANNING),
     loadMuseumSection('visitors', setVisitorsToday),
-    loadMuseumSection('reservations', setReservations, DEMO_RESERVATIONS),
+    loadMuseumSection('reservations', setReservations),
     loadMuseumSection('tickets', setBillets, DEMO_BILLETS),
     loadMuseumSection('shop-items', setObjetsBoutique, DEMO_OBJETS_BOUTIQUE),
     loadMuseumSection('reductions', setReductions, DEMO_REDUCTIONS),
@@ -1086,7 +1087,7 @@ export default function LeMusee() {
     { key: 'restorations', icon: FiTool, title: 'Restaurations', color: '#e11d48' },
     { key: 'stock', icon: FiPackage, title: 'Pièces & stocks', color: '#d97706' },
     { key: 'docs', icon: FiBook, title: 'Documentation', color: '#8b5cf6' },
-    { key: 'tarification', icon: FiDollarSign, title: 'Billetterie', color: '#0d9488' },
+    { key: 'tarification', icon: FiDollarSign, title: 'Billetterie', color: '#0d9488', onOpen: () => navigate('/lemusee/accueil?tab=billetterie') },
     { key: 'events', icon: FiCalendar, title: 'Événements', color: '#ec4899' },
     { key: 'facing', icon: FiShoppingBag, title: 'Exposition', color: '#f59e0b' },
     { key: 'floor', icon: FiMapPin, title: 'Espaces', color: '#06b6d4' },
@@ -1283,7 +1284,8 @@ export default function LeMusee() {
             )}
 
             {/* MODULE: Accueil Visiteurs */}
-            {(activeModule === 'accueil' || activeModule === 'tarification') && (
+            {activeModule === 'accueil' && <Box w="full" pb={8}><MuseumTicketing /></Box>}
+            {activeModule === 'tarification' && (
               <Box w="full" pb={8}>
                 <VStack spacing={6} align="stretch">
                   {renderMuseumBreadcrumb(activeModule === 'tarification' ? 'Tarification & billetterie' : 'Accueil visiteurs')}
@@ -1309,23 +1311,25 @@ export default function LeMusee() {
                   </Flex>
 
                   {/* Onglets principaux */}
-                  <Tabs index={activeModule === 'tarification' ? 1 : 0} onChange={(index) => navigateToMuseumModule(index === 0 ? 'accueil' : 'tarification')} colorScheme="purple" variant="soft-rounded">
+                  <Tabs index={2} onChange={(index) => index === 2 ? navigateToMuseumModule('tarification') : navigate(`/lemusee/accueil?tab=${index === 0 ? 'billetterie' : 'station'}`)} colorScheme="purple" variant="soft-rounded">
                     <TabList bg="gray.800" p={2} borderRadius="lg">
+                      <Tab color="white" _selected={{ bg: 'purple.500', color: 'white' }}>1. Billetterie</Tab>
                       <Tab color="white" _selected={{ bg: 'purple.500', color: 'white' }}>
                         <HStack spacing={2}>
                           <FiUserCheck />
-                          <Text>Accueil & Réservations</Text>
+                          <Text>2. Station d’accueil</Text>
                         </HStack>
                       </Tab>
                       <Tab color="white" _selected={{ bg: 'purple.500', color: 'white' }}>
                         <HStack spacing={2}>
                           <FiDollarSign />
-                          <Text>Tarification & billetterie</Text>
+                          <Text>3. Tarification</Text>
                         </HStack>
                       </Tab>
                     </TabList>
 
                     <TabPanels>
+                      <TabPanel />
                       {/* ONGLET 1: Accueil & Réservations */}
                       <TabPanel p={0} pt={6}>
                         <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap={6}>

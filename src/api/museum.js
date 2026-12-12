@@ -12,6 +12,15 @@ const toQuery = (params = {}) => {
 };
 
 export const museumAPI = {
+  ticketing: {
+    quote: (data) => apiClient.post('/api/museum/ticketing/quote', data),
+    reserve: (data) => apiClient.post('/api/museum/ticketing/reservations', data),
+    pay: (id, data) => apiClient.post(`/api/museum/ticketing/reservations/${encodeURIComponent(id)}/payment`, data),
+    arrive: (id, data) => apiClient.post(`/api/museum/ticketing/reservations/${encodeURIComponent(id)}/arrival`, data),
+    codes: () => apiClient.get('/api/museum/ticketing/codes'),
+    createCode: (data) => apiClient.post('/api/museum/ticketing/codes', data),
+    setCodeActive: (id, actif) => apiClient.patch(`/api/museum/ticketing/codes/${encodeURIComponent(id)}`, { actif }),
+  },
   workspace: {
     list: (section) => apiClient.get(`/api/museum/workspace/${encodeURIComponent(section)}`),
     create: (section, data) => apiClient.post(`/api/museum/workspace/${encodeURIComponent(section)}`, { data }),
