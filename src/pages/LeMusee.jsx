@@ -682,12 +682,17 @@ export default function LeMusee() {
         setItems(records);
         return;
       }
-      const seeded = await Promise.all(defaults.map((item) => museumAPI.workspace.create(section, item)));
+      const seeded = await Promise.all(defaults.map((item) => {
+        const data = { ...item };
+        delete data.id;
+        return museumAPI.workspace.create(section, data);
+      }));
       setItems(seeded.map((result) => result.record));
     } catch (error) {
       console.error(`Erreur chargement Musée ${section}:`, error);
       loadedMuseumSections.current.delete(section);
-      setItems(defaults);
+      setItems([]);
+      toast({ title: 'Chargement Musée impossible', description: `${section} : ${error.message}`, status: 'error', duration: 5000, isClosable: true });
     }
   };
 
