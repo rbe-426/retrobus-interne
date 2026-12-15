@@ -27,6 +27,11 @@ export const DEFAULT_RBE_LOGO = '/icons/logo_devis.png';
 // Logo affiché à droite de l'en-tête (facultatif : ignoré tant que le fichier n'existe pas)
 export const RIGHT_LOGO = '/icons/logo_devis_droite.png';
 
+const QUOTE_HEADER_HTML = `<table style="width:100%;border-bottom:1px solid #f1f5f9;"><tr>
+  <td style="padding:0 0 2px 14px;vertical-align:middle;text-align:left;width:45%;">{{LOGO_IMG}}</td>
+  <td style="padding:0 0 2px 0;text-align:right;vertical-align:middle;width:55%;">{{LOGO_DROITE}}</td>
+</tr></table>`;
+
 export const DEFAULT_TEMPLATE = {
   id: DEFAULT_TEMPLATE_ID,
   name: 'Modèle standard Rétrobus',
@@ -43,16 +48,7 @@ export const DEFAULT_TEMPLATE = {
 .rbe th{padding:8px 10px;font-size:10px;text-transform:uppercase;color:#64748b;background:#f8fafc;border-bottom:2px solid #e2e8f0;}
 </style>
 <div class="rbe">
-  <table style="border-bottom:1px solid #f1f5f9;">
-    <tr>
-      <td style="padding:0 0 2px 14px;vertical-align:middle;text-align:left;width:45%;">
-        {{LOGO_IMG}}
-      </td>
-      <td style="padding:0 0 2px 0;text-align:right;vertical-align:middle;width:55%;">
-        {{LOGO_DROITE}}
-      </td>
-    </tr>
-  </table>
+  ${QUOTE_HEADER_HTML}
 
   <table class="bloc-break" style="margin:8px 0 14px;border-collapse:separate;border-spacing:12px 0;width:calc(100% + 24px);margin-left:-12px;">
     <tr>
@@ -233,6 +229,8 @@ const preloadRightLogo = () => {
 preloadRightLogo();
 preloadDefaultLogo();
 
+export const preloadQuoteLogos = () => Promise.all([preloadDefaultLogo(), preloadRightLogo()]);
+
 // Remplace les anciennes URLs absolues du logo par défaut (HTML déjà enregistré)
 const inlineDefaultLogo = (html) => (defaultLogoDataUrl
   ? String(html).replace(/https?:\/\/[^"'\s)]+\/icons\/logo_devis\.png/gi, defaultLogoDataUrl)
@@ -381,6 +379,8 @@ export const renderTemplate = (template = {}, doc = {}) => {
 };
 
 /** Génère la page HTML complète d'aperçu. */
+export const renderQuoteHeader = () => renderTemplate({ htmlContent: QUOTE_HEADER_HTML });
+
 export const renderPreviewHtml = (template = {}, doc = {}, { wrapped = true } = {}) => {
   const bodyContent = renderTemplate(template, doc);
   const sheetHtml = wrapped
@@ -391,7 +391,7 @@ export const renderPreviewHtml = (template = {}, doc = {}, { wrapped = true } = 
 <html lang="fr">
 <head>
   <meta charset="utf-8" />
-  <title>Aperçu ${escapeHtml(doc.type === 'INVOICE' ? 'Facture' : 'Devis')} — URBEX</title>
+  <title>Aperçu ${escapeHtml(doc.type === 'INSTALLMENT' ? 'Échéancier' : doc.type === 'INVOICE' ? 'Facture' : 'Devis')} — URBEX</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap');
     body { margin: 0; padding: 24px; background: #e2e8f0; font-family: 'Montserrat', Inter, Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -409,15 +409,15 @@ export const renderPreviewHtml = (template = {}, doc = {}, { wrapped = true } = 
 </html>`;
 };
 
-export const toPreviewDocument = (bodyHtml) =>
-  renderPreviewHtml({ htmlContent: inlineDefaultLogo(bodyHtml) }, {}, { wrapped: false });
+export const toPreviewDocument = (bodyHtml, doc = {}) =>
+  renderPreviewHtml({ htmlContent: inlineDefaultLogo(bodyHtml) }, doc, { wrapped: false });
 
 /** Ouvre la boîte d'impression (« Enregistrer en PDF ») dans un iframe sans scripts. */
-export const printHtml = (bodyHtml) => {
+export const printHtml = (bodyHtml, doc = {}) => {
   const iframe = document.createElement('iframe');
   iframe.setAttribute('sandbox', 'allow-same-origin allow-modals');
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-  iframe.srcdoc = toPreviewDocument(bodyHtml);
+  iframe.srcdoc = toPreviewDocument(bodyHtml, doc);
   iframe.onload = () => {
     iframe.contentWindow.focus();
     iframe.contentWindow.print();

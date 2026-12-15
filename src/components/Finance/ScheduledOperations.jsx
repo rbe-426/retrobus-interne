@@ -7,8 +7,10 @@ import {
   NumberInputField, NumberInputStepper, NumberIncrementStepper, NumberDecrementStepper,
   Select, useDisclosure, Spinner, Flex, Tooltip, Progress, Menu, MenuButton, MenuList, MenuItem, MenuDivider, IconButton
 } from "@chakra-ui/react";
-import { FiCheck, FiX, FiPlus, FiTrash2, FiClock, FiTrendingUp, FiMoreVertical } from "react-icons/fi";
+import { FiCheck, FiX, FiPlus, FiTrash2, FiClock, FiTrendingUp, FiMoreVertical, FiFileText } from "react-icons/fi";
 import { useFinanceData } from "../../hooks/useFinanceData";
+import InstallmentPlanWizard from './InstallmentPlanWizard.jsx';
+import { nextPlannedInstallment } from '../../lib/installmentTemplate.js';
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
@@ -23,6 +25,7 @@ const FinanceScheduledOps = () => {
     deleteScheduledOperation,
     toggleScheduledOperation,
     loading,
+    scheduledError,
     loadFinanceData
   } = useFinanceData();
 
@@ -72,6 +75,7 @@ const FinanceScheduledOps = () => {
   };
 
   const [isAdding, setIsAdding] = useState(false);
+  const [planEditor, setPlanEditor] = useState(null);
   const [formData, setFormData] = useState({
     type: "SCHEDULED_PAYMENT",
     amount: "",
@@ -255,7 +259,10 @@ const FinanceScheduledOps = () => {
         })
       });
 
-      if (!response.ok) throw new Error("Erreur lors de l'enregistrement du paiement");
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Erreur lors de l'enregistrement du paiement");
+      }
 
       toast({
         title: "Paiement enregistré",
@@ -327,6 +334,7 @@ const FinanceScheduledOps = () => {
   };
 
   const calculateDynamicNextDate = (operation) => {
+    if (operation?.paymentPlan) return nextPlannedInstallment(operation)?.date || null;
     if (!operation || !operation.nextDate) return null;
     
     let current = new Date(operation.nextDate);
@@ -359,6 +367,7 @@ const FinanceScheduledOps = () => {
   };
 
   const getInstallmentAmount = (operation) => {
+    if (operation.paymentPlan) return nextPlannedInstallment(operation)?.amount || 0;
     const totalAmount = Number(operation.totalAmount || 0);
     const remainingAmount = Number(operation.remainingTotalAmount || 0);
     const paymentCount = Number(operation.paymentsCount || 0);
@@ -430,22 +439,28 @@ const FinanceScheduledOps = () => {
   return (
     <VStack align="stretch" spacing={6}>
       {/* Header */}
-      <HStack justify="space-between">
+      <HStack justify="space-between" flexWrap="wrap" gap={3}>
         <Box>
-          <Heading size="lg">Opérations programmées</Heading>
+          <Heading size="lg">Échéanciers et opérations programmées</Heading>
           <Text color="gray.500" fontSize="sm">
             Paiements dûs de l'association
           </Text>
         </Box>
+        <HStack flexWrap="wrap">
+        <Button leftIcon={<FiFileText />} colorScheme="rbe" onClick={() => setPlanEditor({ operation: null })}>
+          Nouvel échéancier
+        </Button>
         <Button
           leftIcon={<FiPlus />}
-          colorScheme="blue"
+          variant="outline"
           onClick={onOpen}
           isLoading={loading}
         >
           Nouvelle opération
         </Button>
+        </HStack>
       </HStack>
+      {scheduledError && <Alert status="error"><AlertIcon />{scheduledError}<Button ml={3} size="sm" onClick={loadFinanceData}>Réessayer</Button></Alert>}
 
       {/* Statistiques */}
       {activeOps.length > 0 && (
@@ -494,18 +509,18 @@ const FinanceScheduledOps = () => {
         <Flex justify="center" p={8}>
           <Spinner size="lg" />
         </Flex>
-      ) : ops.length === 0 ? (
+      ) : ops.length === 0 ? (scheduledError ? null : (
         <Alert status="info">
           <AlertIcon />
           Aucune opération programmée
         </Alert>
-      ) : (
+      )) : (
         <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={4}>
           {ops.map((op, idx) => {
             const hasTotal = Number.isFinite(op.totalAmount) && op.totalAmount > 0;
             const paid = hasTotal ? Math.max(op.totalAmount - (op.remainingTotalAmount || 0), 0) : null;
             const installmentAmount = getInstallmentAmount(op);
-            const hasDerivedInstallment = hasTotal && Number(op.paymentsCount || 0) > 0;
+            const hasDerivedInstallment = !op.paymentPlan && hasTotal && Number(op.paymentsCount || 0) > 0;
             const hasYearPlan = Number.isFinite(op.plannedCountYear) && op.plannedCountYear > 0;
             const yearPaidCount = hasYearPlan ? Math.max((op.plannedCountYear || 0) - (op.remainingCountYear || 0), 0) : null;
             const percentYear = hasYearPlan ? Math.max(0, Math.min(1, yearPaidCount / op.plannedCountYear)) : null;
@@ -538,7 +553,7 @@ const FinanceScheduledOps = () => {
                       <Text fontSize="sm" color="gray.600">Prochaine date</Text>
                       <Text fontWeight="medium">{op.nextDate ? formatDate(calculateDynamicNextDate(op)) : '—'}</Text>
                       <Text fontSize="sm" color="gray.600">
-                        {hasDerivedInstallment ? "Mensualité moyenne" : "Montant par échéance"}
+                        {op.paymentPlan ? 'Prochain montant restant' : hasDerivedInstallment ? "Mensualité moyenne" : "Montant par échéance"}
                       </Text>
                       <Text fontWeight="bold" color={op.type === 'SCHEDULED_CREDIT' ? 'green.600' : 'red.600'}>
                         {op.type === 'SCHEDULED_CREDIT' ? '+' : '-'} {formatCurrency(Math.abs(installmentAmount))}
@@ -567,14 +582,17 @@ const FinanceScheduledOps = () => {
                   </HStack>
                 </CardBody>
                 <CardBody pt={0}>
-                  <HStack>
+                  {op.paymentPlan && <Button mb={3} size="sm" leftIcon={<FiFileText />} variant="outline" onClick={() => setPlanEditor({ operation: op })}>Ouvrir l’échéancier</Button>}
+                  <HStack flexWrap="wrap">
                     <Button 
                       size="sm" 
                       colorScheme="blue"
                       onClick={() => {
                         setSelectedOperationId(op.id);
+                        setPaymentAmount(String(getInstallmentAmount(op)));
                         onPaymentOpen();
                       }}
+                      isDisabled={Boolean(op.paymentPlan) && Number(op.remainingTotalAmount) <= 0}
                     >
                       Ajouter un paiement
                     </Button>
@@ -604,6 +622,11 @@ const FinanceScheduledOps = () => {
           })}
         </SimpleGrid>
       )}
+      {planEditor && <InstallmentPlanWizard
+        operation={planEditor.operation}
+        onClose={() => setPlanEditor(null)}
+        onSaved={() => { setPlanEditor(null); loadFinanceData(); }}
+      />}
 
       {/* Modal Nouvelle Opération */}
       <Modal isOpen={isOpen} onClose={onClose} size="lg">

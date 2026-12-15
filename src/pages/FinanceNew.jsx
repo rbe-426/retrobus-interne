@@ -52,7 +52,7 @@ const FinanceNew = () => {
   const sections = [
     { id: "dashboard", label: "Tableau de bord", icon: FiBarChart, description: "Situation financière et indicateurs clés", group: "Suivre" },
     { id: "transactions", label: "Transactions", icon: FiCreditCard, description: "Recettes, dépenses et rapprochement", group: "Suivre" },
-    { id: "scheduled", label: "Échéances", icon: FiCalendar, description: "Paiements récurrents et échéanciers", group: "Suivre" },
+    { id: "scheduled", label: "Échéanciers", icon: FiCalendar, description: "Paiements récurrents et échéanciers", group: "Suivre" },
     { id: "invoicing", label: "Devis & Factures", icon: FiFileText, description: "Documents commerciaux et encaissements", group: "Traiter" },
     { id: "debts", label: "Dettes & créances", icon: FiAlertCircle, description: "Créances, dettes et échéances", group: "Traiter" },
     { id: "ndf", label: "Notes de frais", icon: FiShoppingCart, description: "Validation et remboursement", group: "Traiter" },

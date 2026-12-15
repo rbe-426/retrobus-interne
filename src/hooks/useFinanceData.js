@@ -74,6 +74,7 @@ export const useFinanceData = (currentUser = null) => {
 
   // État opérations programmées (Échéanciers & Paiements)
   const [scheduledOperations, setScheduledOperations] = useState([]);
+  const [scheduledError, setScheduledError] = useState('');
   const [newScheduled, setNewScheduled] = useState({
     type: "SCHEDULED_PAYMENT",
     amount: "",
@@ -168,9 +169,11 @@ export const useFinanceData = (currentUser = null) => {
         if (schedRes.ok) {
           const data = await schedRes.json();
           setScheduledOperations(data.operations || []);
-        }
+          setScheduledError('');
+        } else throw new Error('Impossible de charger les échéanciers enregistrés.');
       } catch (err) {
         console.warn("⚠️ Erreur chargement opérations programmées:", err.message);
+        setScheduledError(err.message);
       }
 
       // Charger les notes de frais (endpoint: /expense-reports)
@@ -1460,6 +1463,7 @@ export const useFinanceData = (currentUser = null) => {
     updateDocumentStatus,
     // Opérations programmées
     scheduledOperations,
+    scheduledError,
     setScheduledOperations,
     newScheduled,
     setNewScheduled,
