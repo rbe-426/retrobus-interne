@@ -18,7 +18,7 @@ import {
 import { 
   FiMail, FiSend, FiTrash2, FiRefreshCw, FiSettings, 
   FiChevronLeft, FiPaperclip, FiEdit, FiInbox, FiArchive, 
-  FiFolder, FiStar, FiCornerUpRight, FiCornerUpLeft, FiEye, FiEyeOff, FiDownload, FiShare2, FiX, FiFileText, FiMenu, FiTag, FiUsers, FiLogOut
+  FiFolder, FiStar, FiCornerUpRight, FiCornerUpLeft, FiEye, FiEyeOff, FiDownload, FiShare2, FiX, FiFileText, FiMenu, FiMoreHorizontal, FiTag, FiUsers, FiLogOut
 } from "react-icons/fi";
 import { useUser } from "../context/UserContext.jsx";
 import { fetchWithCSRF } from "../lib/csrfClient";
@@ -2563,7 +2563,7 @@ export default function Retromail() {
                 </VStack>
               </Center>
           ) : (
-            <Flex direction="column" h="full" minH={0}>
+            <Box key={`${activeFolder}:${selectedEmail.id}`} h="full" overflowY="auto" aria-label="Lecture du message" role="region">
               {/* En-tête de l'email */}
               <Box bg="white" p={4} borderBottom="1px" borderColor="gray.200">
                 <Flex justify="space-between" align="start" mb={4} gap={2}>
@@ -2571,6 +2571,8 @@ export default function Retromail() {
                     display={{ base: 'inline-flex', md: 'none' }}
                     icon={<FiChevronLeft />}
                     size="sm"
+                    minH="44px"
+                    minW="44px"
                     variant="ghost"
                     aria-label="Retour a la liste"
                     onClick={closeReader}
@@ -2586,22 +2588,22 @@ export default function Retromail() {
                       {selectedSenderIdentity.name}
                     </Text>
                     {selectedSenderIdentity.name !== selectedEmail.from && (
-                      <Text fontSize="sm" color="gray.600">
+                      <Text fontSize="sm" color="gray.600" overflowWrap="anywhere">
                         {selectedEmail.from}
                       </Text>
                     )}
                     {selectedEmail.to && (
-                      <Text fontSize="sm" color="gray.600" mt={1} noOfLines={2}>
+                      <Text fontSize="sm" color="gray.600" mt={1} overflowWrap="anywhere">
                         À : {selectedEmail.to}
                       </Text>
                     )}
                     {selectedEmail.cc && (
-                      <Text fontSize="sm" color="gray.600" mt={1} noOfLines={2}>
+                      <Text fontSize="sm" color="gray.600" mt={1} overflowWrap="anywhere">
                         Cc : {selectedEmail.cc}
                       </Text>
                     )}
                     {selectedEmail.bcc && (
-                      <Text fontSize="sm" color="gray.600" mt={1} noOfLines={2}>
+                      <Text fontSize="sm" color="gray.600" mt={1} overflowWrap="anywhere">
                         Cci : {selectedEmail.bcc}
                       </Text>
                     )}
@@ -2618,6 +2620,7 @@ export default function Retromail() {
               {/* Barre d'actions */}
               <Flex 
                 as="fieldset"
+                aria-label="Actions du message"
                 disabled={readingEmail || Boolean(readError) || updatingEmail}
                 minW={0}
                 gap={2} 
@@ -2629,108 +2632,52 @@ export default function Retromail() {
                 flexShrink={0}
                 justify={{ base: 'space-between', md: 'flex-start' }}
               >
-                {isMobile ? (
-                  <>
                     <Button
                       leftIcon={<FiCornerUpLeft />}
                       size="sm"
+                      minH="44px"
                       variant="outline"
                       colorScheme="rbe"
                       onClick={() => openReply(false)}
-                      flex="1"
+                      flex={{ base: 1, md: 'initial' }}
                     >
-                      Repondre
+                      Répondre
                     </Button>
                     <Button
                       leftIcon={<FiCornerUpRight />}
                       size="sm"
+                      minH="44px"
                       variant="outline"
                       onClick={openForward}
-                      flex="1"
+                      flex={{ base: 1, md: 'initial' }}
                     >
-                      Transferer
+                      Transférer
                     </Button>
                     <Menu>
-                      <MenuButton as={Button} size="sm" variant="ghost" leftIcon={<FiSettings />}>
+                      <MenuButton
+                        as={Button}
+                        size="sm"
+                        minH="44px"
+                        variant="ghost"
+                        leftIcon={<FiMoreHorizontal />}
+                        isDisabled={readingEmail || Boolean(readError) || updatingEmail}
+                      >
                         Plus
                       </MenuButton>
-                      <MenuList>
-                        <MenuItem icon={<FiCornerUpLeft />} onClick={() => openReply(true)}>Répondre à tous</MenuItem>
-                        <MenuItem isDisabled={activeFolder === 'ARCHIVE' || updatingEmail} icon={<FiArchive />} onClick={() => handleMoveEmail(selectedEmail.id, 'ARCHIVE', 'Email archivé')}>Archiver</MenuItem>
-                        <MenuItem isDisabled={activeFolder === 'INBOX' || updatingEmail} icon={<FiInbox />} onClick={() => handleMoveEmail(selectedEmail.id, 'INBOX', 'Email remis dans la boîte de réception')}>Boîte de réception</MenuItem>
-                        <MenuItem icon={<FiMail />} onClick={() => handleSetFlags(selectedEmail.id, { seen: false })}>Marquer comme non lu</MenuItem>
-                        <MenuItem icon={<FiStar />} onClick={() => handleSetFlags(selectedEmail.id, { flagged: !selectedEmail.flagged })}>{selectedEmail.flagged ? "Retirer l'étoile" : "Ajouter une étoile"}</MenuItem>
-                        <MenuItem icon={<FiTrash2 />} color="red.500" onClick={() => handleDeleteEmail(selectedEmail.id)}>Supprimer</MenuItem>
-                      </MenuList>
+                      <Portal>
+                        <MenuList>
+                          <MenuItem minH="44px" isDisabled={readingEmail || Boolean(readError) || updatingEmail} icon={<FiCornerUpLeft />} onClick={() => openReply(true)}>Répondre à tous</MenuItem>
+                          <MenuItem minH="44px" isDisabled={activeFolder === 'ARCHIVE' || readingEmail || Boolean(readError) || updatingEmail} icon={<FiArchive />} onClick={() => handleMoveEmail(selectedEmail.id, 'ARCHIVE', 'Email archivé')}>Archiver</MenuItem>
+                          <MenuItem minH="44px" isDisabled={activeFolder === 'INBOX' || readingEmail || Boolean(readError) || updatingEmail} icon={<FiInbox />} onClick={() => handleMoveEmail(selectedEmail.id, 'INBOX', 'Email remis dans la boîte de réception')}>Boîte de réception</MenuItem>
+                          <MenuItem minH="44px" isDisabled={readingEmail || Boolean(readError) || updatingEmail} icon={<FiMail />} onClick={() => handleSetFlags(selectedEmail.id, { seen: false })}>Marquer comme non lu</MenuItem>
+                          <MenuItem minH="44px" isDisabled={readingEmail || Boolean(readError) || updatingEmail} icon={<FiStar />} onClick={() => handleSetFlags(selectedEmail.id, { flagged: !selectedEmail.flagged })}>{selectedEmail.flagged ? "Retirer l'étoile" : "Ajouter une étoile"}</MenuItem>
+                          <MenuItem minH="44px" isDisabled={readingEmail || Boolean(readError) || updatingEmail} icon={<FiTrash2 />} color="red.500" onClick={() => handleDeleteEmail(selectedEmail.id)}>Supprimer</MenuItem>
+                        </MenuList>
+                      </Portal>
                     </Menu>
-                  </>
-                ) : (
-                  <>
-                <Button
-                  leftIcon={<FiChevronLeft />}
-                  size={{ base: "xs", md: "sm" }}
-                  variant="outline"
-                  colorScheme="rbe"
-                  onClick={() => openReply(false)}
-                >
-                  Répondre
-                </Button>
-                <Button
-                  leftIcon={<FiCornerUpLeft />}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => openReply(true)}
-                >
-                  Répondre à tous
-                </Button>
-                <Button
-                  leftIcon={activeFolder === 'ARCHIVE' ? <FiInbox /> : <FiArchive />}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => activeFolder === 'ARCHIVE'
-                    ? handleMoveEmail(selectedEmail.id, 'INBOX', 'Email remis dans la boîte de réception')
-                    : handleMoveEmail(selectedEmail.id, 'ARCHIVE', 'Email archivé')}
-                >
-                  {activeFolder === 'ARCHIVE' ? 'Remettre dans la réception' : 'Archiver'}
-                </Button>
-                <Button
-                  leftIcon={<FiMail />}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleSetFlags(selectedEmail.id, { seen: false })}
-                >
-                  Non lu
-                </Button>
-                <Button
-                  leftIcon={<FiStar />}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleSetFlags(selectedEmail.id, { flagged: !selectedEmail.flagged })}
-                >
-                  {selectedEmail.flagged ? "Retirer l'étoile" : "Étoile"}
-                </Button>
-                <Button
-                  leftIcon={<FiCornerUpRight />}
-                  size="sm"
-                  variant="outline"
-                  onClick={openForward}
-                >
-                  Transférer
-                </Button>
-                <Button
-                  leftIcon={<FiTrash2 />}
-                  size="sm"
-                  variant="outline"
-                  colorScheme="red"
-                  onClick={() => handleDeleteEmail(selectedEmail.id)}
-                >
-                  Supprimer
-                </Button>
-                  </>
-                )}
               </Flex>
 
-              <Box flex="1" minH={0} overflowY="auto" bg="white">
+              <Box bg="white">
               {readingEmail ? (
                 <Center p={6} role="status" gap={3}>
                   <Spinner color="rbe.500" />
@@ -2877,7 +2824,7 @@ export default function Retromail() {
               </>
               )}
               </Box>
-            </Flex>
+            </Box>
           )}
         </Box>
         </Flex>

@@ -41,6 +41,13 @@ localement pour ces contrôles ; ne pas créer de dossiers de test en production
   recherche ou de message. Le retour à la liste annule également la lecture.
 - Le lecteur affiche un chargement ou une erreur avec « Réessayer » ; réponse
   et transfert attendent le contenu complet, pièces jointes comprises.
+- L'objet, l'expéditeur et les destinataires défilent avec le corps du message
+  et les pièces jointes, en texte comme en HTML. Ouvrir un autre message remet
+  la lecture en haut ; les adresses longues reviennent à la ligne.
+- Sur ordinateur comme sur téléphone, « Répondre » et « Transférer » restent
+  visibles ; le menu « Plus » regroupe réponse à tous, archivage, retour en
+  réception, non lu, étoile et suppression. Les cibles font au moins 44 px
+  de haut et les actions sont désactivées pendant le chargement ou une mutation.
 - Le badge du dossier actif affiche le total des résultats, pas seulement les
   50 messages chargés. Suppressions et déplacements mettent ce total à jour ;
   une mutation terminée après un changement de vue ne modifie pas cette vue.
