@@ -1,5 +1,5 @@
 import { escapeHtml, formatEUR, renderQuoteHeader } from './quoteTemplate.js';
-export { monthlyInstallments, normalizeInstallmentPlan, installmentCents } from '../../api/src/lib/installmentPlan.js';
+export { monthlyInstallments, normalizeInstallmentPlan, installmentCents } from './installmentPlan.js';
 
 const dateLabel = value => String(value || '').split('-').reverse().join('/');
 

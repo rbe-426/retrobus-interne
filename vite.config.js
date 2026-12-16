@@ -38,11 +38,7 @@ export default defineConfig(({ mode }) => {
         };
         return {
           '/api/process-parc': { ...common, target: LOCAL_API_TARGET, secure: false },
-          '/api': {
-            ...common,
-            // This shared frontend module lives in the API submodule, not on the HTTP API.
-            bypass: (req) => req.url?.split('?')[0] === '/api/src/lib/installmentPlan.js' ? req.url : undefined,
-          },
+          '/api': { ...common },
           // Some clients call versioned paths directly
           '/v1': { ...common },
           '/health': { ...common },
