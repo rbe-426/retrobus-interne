@@ -454,6 +454,15 @@ export default function Retromail() {
   const [attachmentBusy, setAttachmentBusy] = useState(false);
   const attachmentRequestRef = useRef(null);
   useEffect(() => () => attachmentRequestRef.current?.abort(), []);
+  const inlineImageRequestRef = useRef(null);
+  const clearInlineImages = useCallback(() => {
+    const request = inlineImageRequestRef.current;
+    if (!request) return;
+    request.controller.abort();
+    request.urls.forEach(url => URL.revokeObjectURL(url));
+    inlineImageRequestRef.current = null;
+  }, []);
+  useEffect(() => clearInlineImages, [clearInlineImages, selectedEmail?.id, selectedEmail?.html, activeFolder, readingEmail]);
   
   // Templates d'emails
   const [emailTemplates, setEmailTemplates] = useState([]);
@@ -755,6 +764,53 @@ export default function Retromail() {
     const blob = await response.blob();
     return new Blob([blob], { type: attachment.contentType || blob.type });
   }, []);
+
+  const loadInlineImages = async (document) => {
+    clearInlineImages();
+    const controller = new AbortController();
+    const request = { controller, urls: [] };
+    inlineImageRequestRef.current = request;
+    const targets = new Map();
+    const images = (selectedEmail.attachments || []).filter(attachment =>
+      attachment.cid && attachment.contentType?.startsWith('image/')
+    );
+    document.querySelectorAll('[src], [background]').forEach(element => {
+      for (const attribute of ['src', 'background']) {
+        const source = element.getAttribute(attribute)?.trim();
+        if (!/^cid:/i.test(source || '')) continue;
+        const cid = source.slice(4).replace(/^<|>$/g, '');
+        const attachment = images.find(image => image.cid === cid || encodeURIComponent(image.cid) === cid);
+        if (!attachment) {
+          console.warn('Image intégrée introuvable dans les pièces jointes:', cid);
+          continue;
+        }
+        if (!targets.has(attachment)) targets.set(attachment, []);
+        targets.get(attachment).push({ element, attribute });
+      }
+    });
+    let failed = false;
+    // Load sequentially to avoid opening an IMAP connection for every image at once.
+    for (const [attachment, elements] of targets) {
+      if (controller.signal.aborted) return;
+      try {
+        const blob = await fetchAttachmentBlob(attachment, controller.signal);
+        if (controller.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        request.urls.push(url);
+        elements.forEach(({ element, attribute }) => {
+          if (attribute === 'src') element.removeAttribute('srcset');
+          element.setAttribute(attribute, url);
+        });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error('Chargement image intégrée impossible:', error);
+        failed = true;
+      }
+    }
+    if (failed) {
+      toast({ title: 'Certaines images n’ont pas pu être chargées', description: 'Rouvrez le message pour réessayer. Les pièces jointes restent disponibles.', status: 'warning' });
+    }
+  };
 
   const loadAttachmentContent = useCallback(async (attachment, signal) => {
     if (attachment.content) return attachment;
@@ -2799,10 +2855,10 @@ export default function Retromail() {
               ) : (
               <>
               {attachmentBusy && <Alert status="info"><Spinner size="sm" mr={3} />Chargement des pièces jointes…</Alert>}
-              {(selectedEmail.bodyTruncated || selectedEmail.attachments?.some(attachment => attachment.cid)) && (
+              {selectedEmail.bodyTruncated && (
                 <Alert status="info" flexWrap="wrap" gap={2}>
                   <AlertIcon />
-                  <Text flex={1}>{selectedEmail.bodyTruncated ? 'Le contenu dépasse la taille de l’aperçu. Le message complet reste disponible.' : 'Les images intégrées sont disponibles dans les pièces jointes, chargées uniquement à la demande.'}</Text>
+                  <Text flex={1}>Le contenu dépasse la taille de l’aperçu. Le message complet reste disponible.</Text>
                   <Button size="sm" isDisabled={attachmentBusy} onClick={() => handleDownloadAttachment({ messageId: selectedEmail.id, part: 'source', folder: activeFolder, filename: `message-${selectedEmail.id}.eml`, contentType: 'message/rfc822' })}>Message original</Button>
                 </Alert>
               )}
@@ -2848,6 +2904,7 @@ export default function Retromail() {
                           observer.observe(document.documentElement);
                           iframe._retromailResizeObserver = observer;
                         }
+                        void loadInlineImages(document);
                       } catch (err) {
                         console.warn('Impossible d\'ajuster la hauteur de l\'iframe:', err);
                       }
