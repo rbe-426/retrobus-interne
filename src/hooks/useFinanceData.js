@@ -909,7 +909,8 @@ export const useFinanceData = (currentUser = null) => {
         if (!res.ok) {
           const errorText = await res.text();
           console.error('❌ Erreur création note:', res.status, errorText);
-          throw new Error(`Erreur création (${res.status})`);
+          const data = res.headers.get('content-type')?.includes('application/json') ? JSON.parse(errorText) : null;
+          throw new Error(data?.error || `Erreur création (${res.status})`);
         }
 
         const data = await res.json();

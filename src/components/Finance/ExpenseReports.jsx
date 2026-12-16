@@ -12,6 +12,7 @@ import {
 import L from "leaflet";
 import { FiPlus, FiTrash2, FiDownload } from "react-icons/fi";
 import { useFinanceData } from "../../hooks/useFinanceData";
+import ExpenseAttachmentViewer from './ExpenseAttachmentViewer.jsx';
 import AddressInput from "../AddressInput.jsx";
 import { geocodeAddress as sharedGeocodeAddress } from "../../lib/routeCalc.js";
 import "../../leaflet-custom.css";
@@ -313,6 +314,7 @@ const ExpenseReports = () => {
   const [travelRouteError, setTravelRouteError] = useState("");
 
   const toast = useToast();
+  const [selectedAttachment, setSelectedAttachment] = useState(null);
   const { isOpen, onOpen, onClose } = useDisclosure();
 
   const resetForm = () => {
@@ -1372,9 +1374,7 @@ const ExpenseReports = () => {
                           leftIcon={<FiDownload />}
                           variant="ghost"
                           colorScheme="blue"
-                          as="a"
-                          href={getAttachmentUrl(report)}
-                          target="_blank"
+                          onClick={() => setSelectedAttachment({ reportId: report.id, label: getAttachmentLabel(report) })}
                         >
                           {getAttachmentLabel(report)}
                         </Button>
@@ -1445,6 +1445,7 @@ const ExpenseReports = () => {
           </ModalFooter>
         </ModalContent>
       </Modal>
+      {selectedAttachment && <ExpenseAttachmentViewer attachment={selectedAttachment} onClose={() => setSelectedAttachment(null)} />}
     </VStack>
   );
 };

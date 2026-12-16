@@ -4,12 +4,13 @@ import {
   Heading, Text, Button, Badge, useToast, Table, Thead, Tbody,
   Tr, Th, Td, Alert, AlertIcon, Select, Flex, SimpleGrid, Stat, StatLabel, StatNumber,
   Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter, ModalCloseButton,
-  FormControl, FormLabel, Textarea, useDisclosure, Icon, Link, Input, Image
+  FormControl, FormLabel, Textarea, useDisclosure, Icon, Link, Input
 } from "@chakra-ui/react";
 import { FiCheck, FiX, FiEye, FiDownload, FiExternalLink, FiUpload } from "react-icons/fi";
 import { useFinanceData } from "../../hooks/useFinanceData";
 import { useUserRoles } from "../../hooks/useUserRoles";
 import { membersAPI } from "../../api/members";
+import ExpenseAttachmentViewer from './ExpenseAttachmentViewer.jsx';
 
 const DEFAULT_EXPENSE_REPORT_TYPE = "NDF avec justificatif";
 
@@ -23,7 +24,6 @@ const LEGACY_EXPENSE_REPORT_TYPES = {
   "Frais de déplacement": "Frais KM"
 };
 const BANK_TRANSFER_URL = import.meta.env.VITE_BANK_TRANSFER_URL || "https://mabanque.bnpparibas/";
-const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 /**
  * ExpenseReportsManagement - Gestion des notes de frais
@@ -144,22 +144,9 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
     }
   };
 
-  const handleViewTransferProof = async (report) => {
-    try {
-      const response = await fetch(`${API_BASE}/api/finance/expense-reports/${report.id}/transfer-proof`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
-      });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || "Impossible de consulter la preuve de virement");
-      }
-      const url = URL.createObjectURL(await response.blob());
-      window.open(url, "_blank", "noopener,noreferrer");
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (error) {
-      toast({ title: "Erreur", description: error.message, status: "error" });
-    }
-  };
+  const handleViewTransferProof = (report) => setSelectedAttachment({
+    reportId: report.id, kind: 'transfer-proof', label: report.transferProofFileName,
+  });
 
   const handleRejectConfirm = async () => {
     if (!selectedReport) return;
@@ -239,16 +226,8 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
 
   const getAttachmentLabel = (report) => report.fileName || report.attachmentFileName || "Voir la pièce jointe";
 
-  const isImageAttachment = (report) => /\.(jpe?g|png|gif|webp)$/i.test(getAttachmentUrl(report) || getAttachmentLabel(report));
-
   const handleAttachmentView = (report) => {
-    const url = getAttachmentUrl(report);
-    if (!url) return;
-    if (isImageAttachment(report)) {
-      setSelectedAttachment({ url, label: getAttachmentLabel(report) });
-      return;
-    }
-    window.open(url, "_blank", "noopener,noreferrer");
+    setSelectedAttachment({ reportId: report.id, label: getAttachmentLabel(report) });
   };
 
   const getDepositor = (report) => {
@@ -703,24 +682,7 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={Boolean(selectedAttachment)} onClose={() => setSelectedAttachment(null)} size="xl" isCentered>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{selectedAttachment?.label || "Pièce jointe"}</ModalHeader>
-          <ModalCloseButton />
-          <ModalBody pb={6}>
-            {selectedAttachment && (
-              <Image
-                src={selectedAttachment.url}
-                alt={selectedAttachment.label}
-                maxH="70vh"
-                w="full"
-                objectFit="contain"
-              />
-            )}
-          </ModalBody>
-        </ModalContent>
-      </Modal>
+      {selectedAttachment && <ExpenseAttachmentViewer attachment={selectedAttachment} onClose={() => setSelectedAttachment(null)} />}
     </VStack>
   );
 };
