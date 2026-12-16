@@ -1659,7 +1659,8 @@ export default function Retromail() {
         ));
         if (mailFilter === 'unread') loadEmails();
       } else {
-        throw new Error("Impossible de charger l'email");
+        const data = res.headers.get('content-type')?.includes('application/json') ? await res.json() : null;
+        throw new Error(data?.error || `Impossible de charger l'email (HTTP ${res.status}). Réessayez dans quelques instants.`);
       }
     } catch (e) {
       if (controller.signal.aborted) return;
