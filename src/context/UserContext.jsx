@@ -4,6 +4,7 @@ import ForcePasswordChange from '../components/ForcePasswordChange';
 import { tokenManager, StorageManager, validateSession, refreshAccessToken } from '../api/authService.js';
 import { useSessionTimeout } from '../hooks/useSessionTimeout';
 import logger from '../utils/logger';
+import { Alert, AlertIcon, Button, Text } from '@chakra-ui/react';
 
 const UserContext = createContext(null);
 
@@ -26,6 +27,12 @@ export function UserProvider({ children }) {
   
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [sessionChecked, setSessionChecked] = useState(false);
+  const [sessionError, setSessionError] = useState('');
+  const [sessionValidated, setSessionValidated] = useState(false);
+  const [sessionChecking, setSessionChecking] = useState(false);
+  const sessionRequestRef = useRef(null);
+  const sessionGenerationRef = useRef(0);
+  const sessionRetryAtRef = useRef(0);
   const isAuthenticated = !!token;
 
   // Member profile (self)
@@ -55,11 +62,23 @@ export function UserProvider({ children }) {
 
   // ✅ Wrapper pour setToken qui met aussi à jour authService
   const updateToken = (newToken) => {
+    sessionGenerationRef.current++;
+    sessionRequestRef.current = null;
+    sessionRetryAtRef.current = 0;
+    setSessionChecked(false);
+    setSessionValidated(false);
+    setSessionError('');
     tokenManager.setToken(newToken);
     setToken(newToken || '');
   };
 
   const logout = () => {
+    sessionGenerationRef.current++;
+    sessionRequestRef.current = null;
+    setSessionError('');
+    setSessionChecking(false);
+    setSessionChecked(true);
+    setSessionValidated(false);
     tokenManager.setToken(null);
     setToken('');
     setUser(null);
@@ -72,30 +91,53 @@ export function UserProvider({ children }) {
   };
 
   // ✅ Valider la session via authService
-  const ensureSession = async () => {
-    if (!token) {
-      setUser(null);
-      setSessionChecked(true);
-      return false;
-    }
-
-    let sessionToken = token;
-    let isValid = await validateSession(sessionToken);
-    if (!isValid) {
-      const refreshedToken = await refreshAccessToken();
-      if (refreshedToken) {
-        sessionToken = refreshedToken;
-        isValid = await validateSession(sessionToken);
+  const ensureSession = (force = false) => {
+    if (sessionRequestRef.current) return sessionRequestRef.current;
+    if (!force && Date.now() < sessionRetryAtRef.current) return Promise.resolve(false);
+    const generation = sessionGenerationRef.current;
+    setSessionChecking(true);
+    const request = (async () => {
+      try {
+        let sessionToken = tokenManager.getToken();
+        if (!sessionToken && !localStorage.getItem('refreshToken')) {
+          setUser(null);
+          setSessionError('');
+          setSessionChecked(true);
+          return false;
+        }
+        let isValid = sessionToken ? await validateSession(sessionToken) : false;
+        if (generation !== sessionGenerationRef.current) return false;
+        if (!isValid) {
+          sessionToken = await refreshAccessToken();
+          if (generation !== sessionGenerationRef.current) return false;
+          isValid = sessionToken ? await validateSession(sessionToken) : false;
+        }
+        if (generation !== sessionGenerationRef.current) return false;
+        setSessionChecked(true);
+        setSessionError('');
+        sessionRetryAtRef.current = 0;
+        if (!isValid) {
+          logout();
+          return false;
+        }
+        setSessionValidated(true);
+        return true;
+      } catch (error) {
+        if (generation !== sessionGenerationRef.current) return false;
+        logger.warn('Vérification de session suspendue:', error.message);
+        setSessionError(error.message);
+        setSessionChecked(true);
+        sessionRetryAtRef.current = Date.now() + 30000;
+        return false;
+      } finally {
+        if (generation === sessionGenerationRef.current) setSessionChecking(false);
       }
-    }
-    setSessionChecked(true);
-
-    if (!isValid) {
-      logout();
-      return false;
-    }
-
-    return true;
+    })();
+    sessionRequestRef.current = request;
+    request.finally(() => {
+      if (sessionRequestRef.current === request) sessionRequestRef.current = null;
+    });
+    return request;
   };
 
   const apiCandidates = () => {
@@ -220,7 +262,7 @@ export function UserProvider({ children }) {
 
   // Revalidation quand le token change
   useEffect(() => {
-    if (token) {
+    if (token || localStorage.getItem('refreshToken')) {
       console.log('🔑 Token trouvé, appel ensureSession...');
       ensureSession().then((ok) => {
         if (ok) {
@@ -259,10 +301,13 @@ export function UserProvider({ children }) {
   // Revalidation: à chaque regain de focus et périodiquement
   useEffect(() => {
     const onFocus = () => ensureSession();
+    const onOnline = () => ensureSession(true);
     window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
     const id = setInterval(() => ensureSession(), 5 * 60 * 1000); // toutes les 5 min
     return () => {
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
       clearInterval(id);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -310,6 +355,8 @@ export function UserProvider({ children }) {
       logout,
       // NEW: exposer le statut de session et l’action
       sessionChecked,
+      sessionError,
+      sessionValidated,
       ensureSession,
       // Member self profile
       member,
@@ -323,11 +370,18 @@ export function UserProvider({ children }) {
       permissionsLoading,
       refreshPermissions,
     }),
-    [token, user, isAuthenticated, username, prenom, nom, roles, isAdmin, isVolunteer, isDriver, isMember, matricule, sessionChecked, member, memberLoading, memberError, memberApiBase, memberDataReady, customPermissions, permissionsLoading]
+    [token, user, isAuthenticated, username, prenom, nom, roles, isAdmin, isVolunteer, isDriver, isMember, matricule, sessionChecked, sessionError, sessionValidated, member, memberLoading, memberError, memberApiBase, memberDataReady, customPermissions, permissionsLoading]
   );
 
   return (
     <UserContext.Provider value={value}>
+      {sessionError && (
+        <Alert status="warning" flexWrap="wrap" gap={2}>
+          <AlertIcon />
+          <Text flex="1">{sessionError} Vos identifiants de session sont conservés, mais la session n’est pas validée.</Text>
+          <Button size="sm" onClick={() => ensureSession(true)} isLoading={sessionChecking}>Réessayer</Button>
+        </Alert>
+      )}
       {children}
       <ForcePasswordChange
         isOpen={mustChangePassword}
@@ -362,6 +416,8 @@ export function useUser() {
       matricule: '',
       logout: () => {},
       sessionChecked: false,
+      sessionError: '',
+      sessionValidated: false,
       ensureSession: async () => false,
       member: null,
       memberLoading: false,

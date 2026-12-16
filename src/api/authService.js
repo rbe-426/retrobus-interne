@@ -24,10 +24,17 @@ const AUTH_CONFIG = {
 };
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = AUTH_CONFIG.REQUEST_TIMEOUT_MS) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('Connexion Internet interrompue. La session sera vérifiée au retour du réseau.');
+  }
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...options, signal: controller.signal });
+  } catch (error) {
+    throw new Error(controller.signal.aborted
+      ? 'Le serveur ne répond pas dans le délai prévu. Réessayez dans quelques instants.'
+      : 'Impossible de joindre le serveur. Vérifiez votre connexion ; le service peut aussi être indisponible.', { cause: error });
   } finally {
     clearTimeout(timeoutId);
   }
@@ -72,7 +79,6 @@ class TokenManager {
    */
   getToken() {
     if (this.token && isTokenExpired(this.token)) {
-      this.setToken(null);
       return null;
     }
     return this.token;
@@ -103,7 +109,9 @@ class TokenManager {
     if (this.token && isTokenExpired(this.token)) {
       this.token = null;
       localStorage.removeItem(AUTH_CONFIG.TOKEN_KEY);
-      localStorage.removeItem(AUTH_CONFIG.USER_KEY);
+      if (!localStorage.getItem(AUTH_CONFIG.REFRESH_TOKEN_KEY)) {
+        localStorage.removeItem(AUTH_CONFIG.USER_KEY);
+      }
     }
 
     this.notifyListeners();
@@ -132,9 +140,18 @@ export const storeRefreshToken = (refreshToken) => {
   }
 };
 
-export async function refreshAccessToken() {
+let refreshRequest = null;
+
+export function refreshAccessToken() {
+  if (refreshRequest) return refreshRequest;
+  refreshRequest = performTokenRefresh().finally(() => { refreshRequest = null; });
+  return refreshRequest;
+}
+
+async function performTokenRefresh() {
   const refreshToken = localStorage.getItem(AUTH_CONFIG.REFRESH_TOKEN_KEY);
   if (!refreshToken) return null;
+  const previousToken = localStorage.getItem(AUTH_CONFIG.TOKEN_KEY);
 
   const base = AUTH_CONFIG.API_BASE;
   const response = await fetchWithTimeout(`${base}/api/auth/refresh-token`, {
@@ -143,13 +160,17 @@ export async function refreshAccessToken() {
     body: JSON.stringify({ refreshToken })
   });
 
-  if (!response.ok) return null;
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error(`Renouvellement de session indisponible (HTTP ${response.status}). Réessayez plus tard.`);
 
   const data = await response.json();
-  if (!data?.accessToken) return null;
+  if (!data?.accessToken) throw new Error('Réponse de renouvellement de session invalide.');
 
-  tokenManager.setToken(data.accessToken);
+  // A response from an old session must not undo a logout or a new login.
+  if (localStorage.getItem(AUTH_CONFIG.REFRESH_TOKEN_KEY) !== refreshToken
+    || localStorage.getItem(AUTH_CONFIG.TOKEN_KEY) !== previousToken) return null;
   storeRefreshToken(data.refreshToken);
+  tokenManager.setToken(data.accessToken);
   return data.accessToken;
 }
 
@@ -260,32 +281,23 @@ export async function validateSession(token) {
     return false;
   }
 
-  // JWT: vérifier auprès du serveur
-  if (!AUTH_CONFIG.API_BASE) {
-    return true; // Pas d'API => faire confiance au token
-  }
-
-  try {
+  // JWT: vérifier auprès du serveur, y compris avec une API same-origin.
     const res = await fetchWithTimeout(`${AUTH_CONFIG.API_BASE}/api/me`, {
       headers: { Authorization: `Bearer ${token}` }
     });
 
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
+    if (res.status === 401 || res.status === 403) return false;
+    if (!res.ok) throw new Error(`Vérification de session indisponible (HTTP ${res.status}). Réessayez plus tard.`);
 
     const data = await res.json();
 
     // Vérifier si utilisateur est désactivé
-    if (data.disabled || data.active === false || data.status === 'DISABLED') {
+    const account = data.user || data;
+    if (account.disabled || account.active === false || account.status === 'DISABLED') {
       return false;
     }
 
     return true;
-  } catch (e) {
-    console.warn('❌ Session validation failed:', e.message);
-    return false;
-  }
 }
 
 // ============================================================================

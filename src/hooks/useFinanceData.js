@@ -956,9 +956,8 @@ export const useFinanceData = (currentUser = null) => {
           body: JSON.stringify(updates)
         });
 
-        if (!res.ok) throw new Error("Erreur mise à jour");
-
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Erreur mise à jour");
         const updated = data.report || data;
         setExpenseReports(expenseReports.map(r => r.id === id ? updated : r));
         toast({

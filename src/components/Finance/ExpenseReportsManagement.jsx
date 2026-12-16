@@ -46,6 +46,7 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
   const [filterStatus, setFilterStatus] = useState("PENDING");
   const [rejectionReason, setRejectionReason] = useState("");
   const [selectedReport, setSelectedReport] = useState(null);
+  const [decision, setDecision] = useState('closed');
   const [members, setMembers] = useState([]);
   const [proofUploadReportId, setProofUploadReportId] = useState(null);
   const [selectedAttachment, setSelectedAttachment] = useState(null);
@@ -88,7 +89,8 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
 
   const handleStatusChange = async (reportId, newStatus) => {
     try {
-      await updateExpenseReport(reportId, { status: newStatus });
+      const updated = await updateExpenseReport(reportId, { status: newStatus });
+      if (!updated) return;
       
       // Recharger les données pour refléter le changement
       await loadFinanceData();
@@ -116,7 +118,8 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
     }
   };
 
-  const handleRejectClick = (report) => {
+  const handleRejectClick = (report, status = 'closed') => {
+    setDecision(status);
     setSelectedReport(report);
     setRejectionReason("");
     onOpen();
@@ -152,29 +155,15 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
     if (!selectedReport) return;
     
     try {
-      // Update status to closed (which maps to REJECTED) with reason
-      await updateExpenseReportStatus(selectedReport.id, "closed", rejectionReason);
+      const updated = await updateExpenseReportStatus(selectedReport.id, decision, rejectionReason.trim());
+      if (!updated) return;
       
       // Recharger les données pour refléter le changement
       await loadFinanceData();
       
-      // Send RétroMail to the creator
-      if (selectedReport.userId) {
-        await fetch("/api/retromail/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: selectedReport.userId,
-            subject: `Votre note de frais a été refusée`,
-            body: `Votre note de frais "${selectedReport.description}" (${selectedReport.amount}€) a été refusée.\n\nMotif du refus: ${rejectionReason || "Non spécifié"}`,
-            type: "expense_rejection"
-          })
-        }).catch(e => console.log("RétroMail non disponible:", e));
-      }
-      
       toast({
-        title: "Note refusée",
-        description: `La note a été refusée et un message a été envoyé au membre dépositaire`,
+        title: decision === 'returned' ? 'Note retournée pour correction' : 'Note refusée',
+        description: decision === 'returned' ? 'Le motif est visible par le déposant, qui peut corriger puis renvoyer sa note.' : 'Le motif du refus est enregistré et visible par le déposant.',
         status: "success",
         duration: 3000,
         isClosable: true
@@ -186,7 +175,7 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
     } catch (error) {
       toast({
         title: "Erreur",
-        description: error.message || "Impossible de refuser la note",
+        description: error.message || "Impossible d’enregistrer la décision",
         status: "error"
       });
     }
@@ -203,6 +192,8 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
       'PAID': 'PAID',
       'closed': 'REJECTED',
       'REJECTED': 'REJECTED',
+      'returned': 'RETURNED',
+      'RETURNED': 'RETURNED',
     };
     
     const normalizedStatus = statusMap[status] || 'PENDING';
@@ -211,7 +202,8 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
       PENDING: { colorScheme: "yellow", label: "✉️ Envoyée" },
       APPROVED: { colorScheme: "blue", label: "⏳ En attente de preuve de virement" },
       PAID: { colorScheme: "green", label: "✅ Payée" },
-      REJECTED: { colorScheme: "red", label: "❌ NDF refusée" }
+      REJECTED: { colorScheme: "red", label: "❌ NDF refusée" },
+      RETURNED: { colorScheme: "orange", label: "Retournée pour correction" }
     };
     const config = statusConfig[normalizedStatus] || statusConfig.PENDING;
     return <Badge colorScheme={config.colorScheme}>{config.label}</Badge>;
@@ -364,6 +356,8 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
       'approved': 'APPROVED',
       'paid': 'PAID',
       'closed': 'REJECTED',
+      'returned': 'RETURNED',
+      'submitted': 'PENDING',
     };
     return map[status?.toLowerCase()] || status;
   };
@@ -462,6 +456,7 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
           <option value="APPROVED">Approuvées (à payer)</option>
           <option value="PAID">Payées</option>
           <option value="REJECTED">Rejetées</option>
+          <option value="RETURNED">Retournées pour correction</option>
         </Select>
       </HStack>
 
@@ -548,6 +543,11 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
                     <Td>{getStatusBadge(report.status)}</Td>
                     <Td>
                       <HStack spacing={2} wrap="wrap">
+                        {canManageNdf && ['PENDING', 'APPROVED'].includes(normalizeStatus(report.status)) && !report.transferProofFileName && (
+                          <Button size="xs" colorScheme="orange" variant="outline" onClick={() => handleRejectClick(report, 'returned')} isLoading={loading}>
+                            Retourner pour correction
+                          </Button>
+                        )}
                         {canManageNdf && normalizeStatus(report.status) === "PENDING" && (
                           <>
                             <Button
@@ -636,17 +636,17 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
       )}
 
       {/* Modal de refus avec motif */}
-      <Modal isOpen={isOpen} onClose={onClose} size="md">
+      <Modal isOpen={isOpen} onClose={loading ? () => {} : onClose} size="md" closeOnOverlayClick={false}>
         <ModalOverlay />
         <ModalContent>
-          <ModalHeader>Refuser la note de frais</ModalHeader>
-          <ModalCloseButton />
+          <ModalHeader>{decision === 'returned' ? 'Retourner la note pour correction' : 'Refuser la note de frais'}</ModalHeader>
+          <ModalCloseButton isDisabled={loading} />
           <ModalBody>
             <VStack spacing={4}>
               {selectedReport && (
                 <>
                   <Box bg="gray.50" p={4} borderRadius="md" w="full">
-                    <Text fontSize="sm" fontWeight="bold" mb={2}>Note à refuser:</Text>
+                    <Text fontSize="sm" fontWeight="bold" mb={2}>Note concernée :</Text>
                     <Text fontSize="sm"><strong>Membre:</strong> {selectedReport.createdBy || selectedReport.userName}</Text>
                     <Text fontSize="sm"><strong>Type:</strong> {selectedReport.type || DEFAULT_EXPENSE_REPORT_TYPE}</Text>
                     <Text fontSize="sm"><strong>Description:</strong> {selectedReport.description}</Text>
@@ -654,9 +654,11 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
                   </Box>
                   
                   <FormControl isRequired>
-                    <FormLabel>Motif du refus</FormLabel>
+                    <FormLabel>{decision === 'returned' ? 'Motif du retour / corrections attendues' : 'Motif du refus'}</FormLabel>
                     <Textarea
-                      placeholder="Expliquez pourquoi cette note est refusée..."
+                      placeholder="Précisez le motif et les informations manquantes..."
+                      maxLength={2000}
+                      isDisabled={loading}
                       value={rejectionReason}
                       onChange={(e) => setRejectionReason(e.target.value)}
                       rows={4}
@@ -667,16 +669,16 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
             </VStack>
           </ModalBody>
           <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={onClose}>
+            <Button variant="ghost" mr={3} onClick={onClose} isDisabled={loading}>
               Annuler
             </Button>
             <Button
-              colorScheme="red"
+              colorScheme={decision === 'returned' ? 'orange' : 'red'}
               onClick={handleRejectConfirm}
               isDisabled={!rejectionReason.trim()}
               isLoading={loading}
             >
-              Refuser et notifier
+              {decision === 'returned' ? 'Retourner au déposant' : 'Confirmer le refus'}
             </Button>
           </ModalFooter>
         </ModalContent>

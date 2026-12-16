@@ -13,6 +13,7 @@ import L from "leaflet";
 import { FiPlus, FiTrash2, FiDownload } from "react-icons/fi";
 import { useFinanceData } from "../../hooks/useFinanceData";
 import ExpenseAttachmentViewer from './ExpenseAttachmentViewer.jsx';
+import ExpenseReportCorrection from './ExpenseReportCorrection.jsx';
 import AddressInput from "../AddressInput.jsx";
 import { geocodeAddress as sharedGeocodeAddress } from "../../lib/routeCalc.js";
 import "../../leaflet-custom.css";
@@ -315,6 +316,7 @@ const ExpenseReports = () => {
 
   const toast = useToast();
   const [selectedAttachment, setSelectedAttachment] = useState(null);
+  const [correctionReport, setCorrectionReport] = useState(null);
   const { isOpen, onOpen, onClose } = useDisclosure();
 
   const resetForm = () => {
@@ -814,6 +816,8 @@ const ExpenseReports = () => {
       'PAID': 'PAID',
       'closed': 'REJECTED',
       'REJECTED': 'REJECTED',
+      'returned': 'RETURNED',
+      'RETURNED': 'RETURNED',
     };
     
     const normalizedStatus = statusMap[status] || 'PENDING';
@@ -822,7 +826,8 @@ const ExpenseReports = () => {
       PENDING: { colorScheme: "yellow", label: "✉️ Envoyée" },
       APPROVED: { colorScheme: "blue", label: "⏳ En cours de traitement" },
       PAID: { colorScheme: "green", label: "✅ Payée" },
-      REJECTED: { colorScheme: "red", label: "❌ NDF refusée" }
+      REJECTED: { colorScheme: "red", label: "❌ NDF refusée" },
+      RETURNED: { colorScheme: "orange", label: "Retournée pour correction" }
     };
     const config = statusConfig[normalizedStatus] || statusConfig.PENDING;
     return <Badge colorScheme={config.colorScheme}>{config.label}</Badge>;
@@ -1347,6 +1352,11 @@ const ExpenseReports = () => {
                             {parseAndFormatOldTravelNotes(report.notes)}
                           </Text>
                         )}
+                        {report.statusNotes && (
+                          <Text fontSize="sm" color="orange.700" whiteSpace="pre-wrap">
+                            {String(report.status).toLowerCase() === 'returned' ? 'Correction demandée' : 'Motif / dernier retour'} : {report.statusNotes}
+                          </Text>
+                        )}
                       </VStack>
                     </Td>
                     <Td isNumeric fontWeight="bold">
@@ -1357,6 +1367,11 @@ const ExpenseReports = () => {
                       {report.createdBy || 'Anon'}
                     </Td>
                     <Td>
+                      {String(report.status).toLowerCase() === 'returned' && (
+                        <Button size="xs" colorScheme="orange" onClick={() => setCorrectionReport(report)}>
+                          Corriger et renvoyer
+                        </Button>
+                      )}
                       {report.status === "PENDING" && (
                         <Button
                           size="xs"
@@ -1446,6 +1461,15 @@ const ExpenseReports = () => {
         </ModalContent>
       </Modal>
       {selectedAttachment && <ExpenseAttachmentViewer attachment={selectedAttachment} onClose={() => setSelectedAttachment(null)} />}
+      {correctionReport && <ExpenseReportCorrection
+        report={correctionReport}
+        onClose={() => setCorrectionReport(null)}
+        onSaved={() => {
+          setCorrectionReport(null);
+          toast({ title: 'Note renvoyée', description: 'La note corrigée est en attente de validation.', status: 'success' });
+          loadFinanceData();
+        }}
+      />}
     </VStack>
   );
 };
