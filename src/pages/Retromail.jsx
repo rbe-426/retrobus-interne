@@ -451,6 +451,9 @@ export default function Retromail() {
   
   // Prévisualisation de pièce jointe
   const [previewAttachment, setPreviewAttachment] = useState(null);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const attachmentRequestRef = useRef(null);
+  useEffect(() => () => attachmentRequestRef.current?.abort(), []);
   
   // Templates d'emails
   const [emailTemplates, setEmailTemplates] = useState([]);
@@ -734,19 +737,56 @@ export default function Retromail() {
     }
   }, [deducedEmail]);
 
-  // Créer une URL de téléchargement depuis base64
-  const createDownloadUrl = (base64Content, contentType) => {
-    try {
-      const binaryString = atob(base64Content);
+  const fetchAttachmentBlob = useCallback(async (attachment, signal) => {
+    if (attachment.content) {
+      const binaryString = atob(attachment.content);
       const bytes = new Uint8Array(binaryString.length);
       for (let i = 0; i < binaryString.length; i++) {
         bytes[i] = binaryString.charCodeAt(i);
       }
-      const blob = new Blob([bytes], { type: contentType });
-      return URL.createObjectURL(blob);
-    } catch (err) {
-      console.error("Erreur création URL blob:", err);
-      return null;
+      return new Blob([bytes], { type: attachment.contentType });
+    }
+    if (!attachment.messageId || !attachment.part) throw new Error('Référence de pièce jointe absente. Rouvrez le message.');
+    const response = await fetchWithCSRF(`${API}/api/mail/attachment/${encodeURIComponent(attachment.messageId)}/${encodeURIComponent(attachment.part)}?folder=${encodeURIComponent(attachment.folder || 'INBOX')}`, { signal });
+    if (!response.ok) {
+      const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
+      throw new Error(data?.error || `Téléchargement impossible (HTTP ${response.status}).`);
+    }
+    const blob = await response.blob();
+    return new Blob([blob], { type: attachment.contentType || blob.type });
+  }, []);
+
+  const loadAttachmentContent = useCallback(async (attachment, signal) => {
+    if (attachment.content) return attachment;
+    const blob = await fetchAttachmentBlob(attachment, signal);
+    const content = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1]);
+      reader.onerror = () => reject(new Error('Impossible de lire la pièce jointe téléchargée.'));
+      reader.readAsDataURL(blob);
+    });
+    return { ...attachment, content, size: blob.size };
+  }, [fetchAttachmentBlob]);
+
+  const handleDownloadAttachment = async attachment => {
+    if (attachmentRequestRef.current) return;
+    const controller = new AbortController();
+    attachmentRequestRef.current = controller;
+    setAttachmentBusy(true);
+    try {
+      const blob = await fetchAttachmentBlob(attachment, controller.signal);
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = attachment.filename || 'piece-jointe';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      if (!controller.signal.aborted) toast({ title: 'Téléchargement impossible', description: error.message, status: 'error' });
+    } finally {
+      attachmentRequestRef.current = null;
+      if (!controller.signal.aborted) setAttachmentBusy(false);
     }
   };
 
@@ -1247,21 +1287,42 @@ export default function Retromail() {
   }, []);
 
   // Prévisualiser une pièce jointe
-  const handlePreviewAttachment = (attachment) => {
-    setPreviewAttachment(attachment);
-    onPreviewOpen();
+  const handlePreviewAttachment = async (attachment) => {
+    if (attachmentRequestRef.current) return;
+    const controller = new AbortController();
+    attachmentRequestRef.current = controller;
+    setAttachmentBusy(true);
+    try {
+      const loaded = await loadAttachmentContent(attachment, controller.signal);
+      if (controller.signal.aborted) return;
+      setPreviewAttachment(loaded);
+      onPreviewOpen();
+    } catch (error) {
+      if (!controller.signal.aborted) toast({ title: 'Aperçu impossible', description: error.message, status: 'error' });
+    } finally {
+      attachmentRequestRef.current = null;
+      if (!controller.signal.aborted) setAttachmentBusy(false);
+    }
   };
 
   // Transférer une pièce jointe (l'ajouter au formulaire de composition)
-  const handleForwardAttachment = (attachment) => {
-    setComposeAttachments(prev => [...prev, attachment]);
-    toast({
-      title: "Pièce jointe ajoutée",
-      description: `${attachment.filename} ajouté à la composition`,
-      status: "success",
-      duration: 2000
-    });
-    onComposeOpen();
+  const handleForwardAttachment = async (attachment) => {
+    if (attachmentRequestRef.current) return;
+    const controller = new AbortController();
+    attachmentRequestRef.current = controller;
+    setAttachmentBusy(true);
+    try {
+      const loaded = await loadAttachmentContent(attachment, controller.signal);
+      if (controller.signal.aborted) return;
+      setComposeAttachments(prev => [...prev, loaded]);
+      toast({ title: 'Pièce jointe ajoutée', description: `${attachment.filename} ajouté à la composition`, status: 'success' });
+      onComposeOpen();
+    } catch (error) {
+      if (!controller.signal.aborted) toast({ title: 'Transfert impossible', description: error.message, status: 'error' });
+    } finally {
+      attachmentRequestRef.current = null;
+      if (!controller.signal.aborted) setAttachmentBusy(false);
+    }
   };
 
   // Déterminer si un fichier est prévisualisable
@@ -1706,9 +1767,18 @@ export default function Retromail() {
     });
   }, [selectedEmail, readingEmail, readError, emailAccount, deducedEmail, beginCompose]);
 
-  const openForward = useCallback(() => {
-    if (!selectedEmail || readingEmail || readError) return;
+  const openForward = useCallback(async () => {
+    if (!selectedEmail || readingEmail || readError || attachmentRequestRef.current) return;
     const emailToForward = selectedEmail;
+    const controller = new AbortController();
+    attachmentRequestRef.current = controller;
+    setAttachmentBusy(true);
+    try {
+      const attachments = [];
+      for (const attachment of emailToForward.attachments || []) {
+        attachments.push(await loadAttachmentContent(attachment, controller.signal));
+        if (controller.signal.aborted) return;
+      }
 
     const fromName = emailToForward.fromName || emailToForward.from;
     const subject = /^(fwd|tr)\s*:/i.test(emailToForward.subject || '') ? emailToForward.subject : `Fwd: ${emailToForward.subject}`;
@@ -1723,11 +1793,15 @@ export default function Retromail() {
     beginCompose({
       subject,
       body: `<div><br></div><div>${header}</div><div><br></div>${buildQuotedHtml(emailToForward)}`,
-      attachments: (emailToForward.attachments || [])
-        .filter((attachment) => attachment?.content)
-        .map((attachment) => ({ ...attachment }))
+      attachments
     });
-  }, [selectedEmail, readingEmail, readError, beginCompose]);
+    } catch (error) {
+      if (!controller.signal.aborted) toast({ title: 'Transfert impossible', description: `${error.message} Aucune pièce jointe n’a été retirée du message original.`, status: 'error' });
+    } finally {
+      attachmentRequestRef.current = null;
+      if (!controller.signal.aborted) setAttachmentBusy(false);
+    }
+  }, [selectedEmail, readingEmail, readError, beginCompose, loadAttachmentContent, toast]);
   // Filtrer les emails par recherche
   const sourceEmails = activeFolder === 'DRAFTS' ? drafts : emails;
   
@@ -2692,6 +2766,14 @@ export default function Retromail() {
                 </Alert>
               ) : (
               <>
+              {attachmentBusy && <Alert status="info"><Spinner size="sm" mr={3} />Chargement de la pièce jointe…</Alert>}
+              {(selectedEmail.bodyTruncated || selectedEmail.attachments?.some(attachment => attachment.cid)) && (
+                <Alert status="info" flexWrap="wrap" gap={2}>
+                  <AlertIcon />
+                  <Text flex={1}>{selectedEmail.bodyTruncated ? 'Le contenu dépasse la taille de l’aperçu. Le message complet reste disponible.' : 'Les images intégrées sont disponibles dans les pièces jointes, chargées uniquement à la demande.'}</Text>
+                  <Button size="sm" isDisabled={attachmentBusy} onClick={() => handleDownloadAttachment({ messageId: selectedEmail.id, part: 'source', folder: activeFolder, filename: `message-${selectedEmail.id}.eml`, contentType: 'message/rfc822' })}>Message original</Button>
+                </Alert>
+              )}
               {/* Contenu email */}
               <Box p={{ base: 4, md: 6 }} bg="white">
                 {selectedEmail.html ? (
@@ -2760,9 +2842,6 @@ export default function Retromail() {
                   </HStack>
                     <VStack align="stretch" spacing={3}>
                       {selectedEmail.attachments.map((att, idx) => {
-                        const downloadUrl = att.content 
-                          ? createDownloadUrl(att.content, att.contentType)
-                          : null;
                         const canPreview = isPreviewable(att.contentType);
                         
                         return (
@@ -2788,6 +2867,7 @@ export default function Retromail() {
                                       colorScheme="blue"
                                       variant="ghost"
                                       onClick={() => handlePreviewAttachment(att)}
+                                      isDisabled={attachmentBusy}
                                       aria-label="Aperçu"
                                       title="Aperçu"
                                     />
@@ -2798,21 +2878,19 @@ export default function Retromail() {
                                     colorScheme="green"
                                     variant="ghost"
                                     onClick={() => handleForwardAttachment(att)}
+                                    isDisabled={attachmentBusy}
                                     aria-label="Transférer"
                                     title="Transférer"
                                   />
-                                  {downloadUrl && (
                                     <Button 
                                       size="xs" 
                                       colorScheme="rbe"
                                       leftIcon={<FiDownload />}
-                                      as="a" 
-                                      href={downloadUrl} 
-                                      download={att.filename}
+                                      onClick={() => handleDownloadAttachment(att)}
+                                      isDisabled={attachmentBusy}
                                     >
                                       Télécharger
                                     </Button>
-                                  )}
                                 </HStack>
                               </Flex>
                             </CardBody>
@@ -3064,7 +3142,7 @@ export default function Retromail() {
       </Modal>
 
       {/* Modal - Prévisualisation de pièce jointe */}
-      <Modal isOpen={isPreviewOpen} onClose={onPreviewClose} size="6xl">
+      <Modal isOpen={isPreviewOpen} onClose={() => { onPreviewClose(); setPreviewAttachment(null); }} size="6xl">
         <ModalOverlay />
         <ModalContent maxH="90vh">
           <ModalHeader>
@@ -3097,9 +3175,8 @@ export default function Retromail() {
                       size="sm"
                       leftIcon={<FiDownload />}
                       colorScheme="rbe"
-                      as="a"
-                      href={createDownloadUrl(previewAttachment.content, previewAttachment.contentType)}
-                      download={previewAttachment.filename}
+                      onClick={() => handleDownloadAttachment(previewAttachment)}
+                      isDisabled={attachmentBusy}
                     >
                       Télécharger
                     </Button>
@@ -3170,9 +3247,8 @@ export default function Retromail() {
                       <Button
                         colorScheme="rbe"
                         leftIcon={<FiDownload />}
-                        as="a"
-                        href={createDownloadUrl(previewAttachment.content, previewAttachment.contentType)}
-                        download={previewAttachment.filename}
+                        onClick={() => handleDownloadAttachment(previewAttachment)}
+                        isDisabled={attachmentBusy}
                       >
                         Télécharger pour ouvrir
                       </Button>
