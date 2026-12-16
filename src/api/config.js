@@ -1,6 +1,6 @@
 ﻿// Configuration de base pour les API
 // Si VITE_API_URL est absent, on utilise des URLs relatives (proxy Vite en dev)
-const API_BASE_URL = (import.meta?.env?.VITE_API_URL || '').replace(/\/+$/, '');
+import { API_BASE as API_BASE_URL } from '../lib/apiBase.js';
 
 // Import CSRF client utilities
 import { fetchCSRFToken, getStoredCSRFToken } from '../lib/csrfClient.js';

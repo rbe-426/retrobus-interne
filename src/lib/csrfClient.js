@@ -9,12 +9,13 @@
  */
 
 import logger from '../utils/logger';
+import { API_BASE, resolveApiUrl } from './apiBase.js';
 
 const CSRF_TOKEN_KEY = 'X-CSRF-Token';
 const CSRF_EXPIRY_KEY = 'CSRF-Token-Expiry';
 
 // Utiliser VITE_API_URL par défaut (Railway en production, localhost en dev)
-const DEFAULT_API_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8080';
+const DEFAULT_API_URL = API_BASE;
 
 /**
  * Obtenir un token CSRF du serveur
@@ -22,7 +23,7 @@ const DEFAULT_API_URL = import.meta.env?.VITE_API_URL || 'http://localhost:8080'
  */
 export const fetchCSRFToken = async (baseURL = DEFAULT_API_URL) => {
   try {
-    const response = await fetch(`${baseURL}/api/csrf-token`, {
+    const response = await fetch(resolveApiUrl(`${baseURL}/api/csrf-token`), {
       method: 'GET',
       credentials: 'include',
       headers: {
@@ -135,45 +136,8 @@ export const hasValidCSRFToken = () => {
  * Exemple: fetchWithCSRF('/api/vehicles', { method: 'POST', body: {...} })
  */
 export const fetchWithCSRF = async (url, options = {}) => {
-  // Extraire le baseURL depuis l'URL fournie ou utiliser la variable d'environnement
-  const RAW_API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
-  const API_BASE = (() => {
-    if (!RAW_API_BASE) return '';
-    if (typeof window === 'undefined') return RAW_API_BASE;
-
-    try {
-      const target = new URL(RAW_API_BASE, window.location.origin);
-      // En production, privilégier le same-origin pour éviter les erreurs CORS/CSRF
-      // liées aux cookies de session quand l'app appelle un autre domaine.
-      if (import.meta.env.PROD && target.origin !== window.location.origin) {
-        console.warn(`⚠️  VITE_API_URL cross-origin detecte en prod (${target.origin}). Fallback sur same-origin.`);
-        return '';
-      }
-      return RAW_API_BASE;
-    } catch {
-      return RAW_API_BASE;
-    }
-  })();
-  let baseURL = '';
-  let finalURL = url;
-  
-  // Si l'URL est relative, utiliser API_BASE et construire l'URL complète
-  if (!url.startsWith('http')) {
-    baseURL = API_BASE;
-    // Construire l'URL complète en combinant baseURL et path
-    const cleanPath = url.startsWith('/') ? url : `/${url}`;
-    finalURL = `${baseURL}${cleanPath}`;
-  } else {
-    // Si URL absolue, extraire le baseURL
-    try {
-      const urlObj = new URL(url);
-      baseURL = `${urlObj.protocol}//${urlObj.host}`;
-      finalURL = url;
-    } catch (_) {
-      baseURL = API_BASE;
-      finalURL = url;
-    }
-  }
+  const finalURL = resolveApiUrl(url);
+  const baseURL = /^https?:\/\//i.test(finalURL) ? new URL(finalURL).origin : '';
 
   logger.debug(`fetchWithCSRF: ${url} → ${finalURL}`);
 

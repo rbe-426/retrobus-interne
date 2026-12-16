@@ -34,7 +34,6 @@ export function useSessionTimeout(onLogout, { inactivityMinutes = 15, enabled = 
     const activityEvents = ['mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
     
     const handleActivity = () => {
-      console.log('📌 Activité détectée. Réinitialisation du timer d\'inactivité.');
       resetInactivityTimer();
     };
 

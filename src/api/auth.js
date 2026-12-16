@@ -1,3 +1,5 @@
+import { API_BASE } from '../lib/apiBase.js';
+
 export const USERS = {
   "w.belaidi": {
     password: "Waiyl9134#",
@@ -27,7 +29,7 @@ export const USERS = {
 
 export async function login(username, password) {
   // 1) Essai API distante si configurée ou via proxy (base peut être vide => relatif)
-  const base = (import.meta?.env?.VITE_API_URL || '').replace(/\/+$/, '');
+  const base = API_BASE;
   const url = `${base}/api/auth/login`;
   try {
     const res = await fetch(url, {
@@ -54,7 +56,7 @@ export const authAPI = {
 // Connexion membre (matricule/email + mot de passe interne)
 export async function memberLogin(identifier, password) {
   // 1️⃣ Essayer l'API distante si dispo
-  const base = (import.meta?.env?.VITE_API_URL || '').replace(/\/+$/, '');
+  const base = API_BASE;
   const url = `${base}/api/auth/member-login`;
   
   try {

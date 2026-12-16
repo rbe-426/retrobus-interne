@@ -8,6 +8,7 @@
  */
 
 import { USERS } from './auth.js';
+import { API_BASE } from '../lib/apiBase.js';
 
 // ============================================================================
 // CONFIGURATION CENTRALISÉE
@@ -153,7 +154,7 @@ async function performTokenRefresh() {
   if (!refreshToken) return null;
   const previousToken = localStorage.getItem(AUTH_CONFIG.TOKEN_KEY);
 
-  const base = AUTH_CONFIG.API_BASE;
+  const base = API_BASE;
   const response = await fetchWithTimeout(`${base}/api/auth/refresh-token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -282,7 +283,7 @@ export async function validateSession(token) {
   }
 
   // JWT: vérifier auprès du serveur, y compris avec une API same-origin.
-    const res = await fetchWithTimeout(`${AUTH_CONFIG.API_BASE}/api/me`, {
+    const res = await fetchWithTimeout(`${API_BASE}/api/me`, {
       headers: { Authorization: `Bearer ${token}` }
     });
 

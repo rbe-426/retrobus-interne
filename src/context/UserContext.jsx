@@ -4,6 +4,7 @@ import ForcePasswordChange from '../components/ForcePasswordChange';
 import { tokenManager, StorageManager, validateSession, refreshAccessToken } from '../api/authService.js';
 import { useSessionTimeout } from '../hooks/useSessionTimeout';
 import logger from '../utils/logger';
+import { API_BASE } from '../lib/apiBase.js';
 import { Alert, AlertIcon, Button, Text } from '@chakra-ui/react';
 
 const UserContext = createContext(null);
@@ -141,11 +142,7 @@ export function UserProvider({ children }) {
   };
 
   const apiCandidates = () => {
-    const base = (import.meta?.env?.VITE_API_URL || '').replace(/\/+$/, '');
-    const arr = [];
-    if (base) arr.push(base);
-    arr.push(''); // same-origin
-    return arr;
+    return [API_BASE];
   };
 
   const refreshMember = async (force = false) => {
@@ -270,13 +267,6 @@ export function UserProvider({ children }) {
           refreshMember();
           refreshPermissions();
           // Also refresh user info from /api/me to get the role
-          const apiCandidates = () => {
-            const base = (import.meta?.env?.VITE_API_URL || '').replace(/\/+$/, '');
-            const arr = [];
-            if (base) arr.push(base);
-            arr.push(''); // same-origin
-            return arr;
-          };
           const candidates = apiCandidates();
           for (const base of candidates) {
             fetch(`${base}/api/me`, {
