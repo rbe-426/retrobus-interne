@@ -790,6 +790,38 @@ export default function Retromail() {
     }
   };
 
+  const handleDownloadAttachmentsZip = async () => {
+    if (!selectedEmail || attachmentRequestRef.current) return;
+    const messageId = selectedEmail.id;
+    const folder = activeFolder;
+    const controller = new AbortController();
+    attachmentRequestRef.current = controller;
+    setAttachmentBusy(true);
+    try {
+      const response = await fetchWithCSRF(`${API}/api/mail/attachments/${encodeURIComponent(messageId)}/zip?folder=${encodeURIComponent(folder)}`, { signal: controller.signal });
+      if (!response.ok) {
+        const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
+        throw new Error(data?.error || `Téléchargement ZIP impossible (HTTP ${response.status}).`);
+      }
+      if (!response.headers.get('content-type')?.includes('application/zip')) {
+        throw new Error('Le serveur n’a pas renvoyé une archive ZIP.');
+      }
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `retromail-${messageId}-pieces-jointes.zip`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      if (!controller.signal.aborted) toast({ title: 'ZIP non téléchargé', description: error.message, status: 'error' });
+    } finally {
+      attachmentRequestRef.current = null;
+      if (!controller.signal.aborted) setAttachmentBusy(false);
+    }
+  };
+
   // Vérifier la connexion au montage
   useEffect(() => {
     checkConnection();
@@ -2766,7 +2798,7 @@ export default function Retromail() {
                 </Alert>
               ) : (
               <>
-              {attachmentBusy && <Alert status="info"><Spinner size="sm" mr={3} />Chargement de la pièce jointe…</Alert>}
+              {attachmentBusy && <Alert status="info"><Spinner size="sm" mr={3} />Chargement des pièces jointes…</Alert>}
               {(selectedEmail.bodyTruncated || selectedEmail.attachments?.some(attachment => attachment.cid)) && (
                 <Alert status="info" flexWrap="wrap" gap={2}>
                   <AlertIcon />
@@ -2834,11 +2866,16 @@ export default function Retromail() {
 
               {selectedEmail.attachments && selectedEmail.attachments.length > 0 && (
                 <Box p={6} pt={4} bg="gray.50" borderTop="1px" borderColor="gray.200">
-                  <HStack spacing={2} mb={3}>
+                  <HStack spacing={2} mb={3} flexWrap="wrap">
                     <FiPaperclip size={18} />
                     <Text fontWeight="600" fontSize="md">
                       Pièces jointes ({selectedEmail.attachments.length})
                     </Text>
+                    {selectedEmail.attachments.length > 1 && (
+                      <Button size="sm" colorScheme="rbe" leftIcon={<FiDownload />} onClick={handleDownloadAttachmentsZip} isLoading={attachmentBusy}>
+                        Télécharger toutes les PJ en ZIP
+                      </Button>
+                    )}
                   </HStack>
                     <VStack align="stretch" spacing={3}>
                       {selectedEmail.attachments.map((att, idx) => {
