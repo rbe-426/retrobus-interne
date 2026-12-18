@@ -830,12 +830,12 @@ const ExpenseReports = () => {
       RETURNED: { colorScheme: "orange", label: "Retournée pour correction" }
     };
     const config = statusConfig[normalizedStatus] || statusConfig.PENDING;
-    return <Badge colorScheme={config.colorScheme}>{config.label}</Badge>;
+    return <Badge colorScheme={config.colorScheme} whiteSpace="normal">{config.label}</Badge>;
   };
 
   const getTypeBadge = (type) => {
     const label = type || DEFAULT_EXPENSE_REPORT_TYPE;
-    return <Badge colorScheme={EXPENSE_REPORT_TYPE_COLORS[label] || "gray"}>{label}</Badge>;
+    return <Badge colorScheme={EXPENSE_REPORT_TYPE_COLORS[label] || "gray"} whiteSpace="normal">{label}</Badge>;
   };
 
   const getAttachmentUrl = (report) => report.fileUrl || report.attachmentUrl || report.attachment;
@@ -856,6 +856,46 @@ const ExpenseReports = () => {
 
   const totalAmount = myReports.reduce((sum, r) => sum + (r.amount || 0), 0);
 
+  const renderReportDetails = (report) => (
+    <VStack align="stretch" spacing={2} minW={0} overflowWrap="anywhere">
+      <Text fontWeight="bold" fontSize="sm">{report.description}</Text>
+      {report.notes && (
+        <Text fontSize="xs" color="gray.600" whiteSpace="pre-wrap">
+          {parseAndFormatOldTravelNotes(report.notes)}
+        </Text>
+      )}
+      {report.statusNotes && (
+        <Text fontSize="sm" color="orange.700" bg="orange.50" p={2} borderRadius="md" whiteSpace="pre-wrap">
+          {String(report.status).toLowerCase() === 'returned' ? 'Correction demandée' : 'Motif / dernier retour'} : {report.statusNotes}
+        </Text>
+      )}
+    </VStack>
+  );
+
+  const renderReportActions = (report) => (
+    <Flex gap={2} direction="column" align="stretch" minW={0}>
+      {String(report.status).toLowerCase() === 'returned' && (
+        <Button size="sm" minH="44px" colorScheme="orange" whiteSpace="normal" onClick={() => setCorrectionReport(report)}>
+          Corriger et renvoyer
+        </Button>
+      )}
+      {report.status === "PENDING" && (
+        <Button size="sm" minH="44px" leftIcon={<FiTrash2 />} variant="ghost" colorScheme="red" onClick={() => handleDelete(report.id)}>
+          Supprimer
+        </Button>
+      )}
+      {getAttachmentUrl(report) && (
+        <Button
+          size="sm" minH="44px" h="auto" py={2} leftIcon={<FiDownload />}
+          variant="outline" colorScheme="blue" whiteSpace="normal"
+          onClick={() => setSelectedAttachment({ reportId: report.id, label: getAttachmentLabel(report) })}
+        >
+          <Text as="span" minW={0} overflowWrap="anywhere">{getAttachmentLabel(report)}</Text>
+        </Button>
+      )}
+    </Flex>
+  );
+
   const renderWizardContent = () => {
     switch (activeStep) {
       case 0:
@@ -868,7 +908,7 @@ const ExpenseReports = () => {
               </Text>
             </Box>
 
-            <SimpleGrid columns={{ base: 1, md: 3 }} spacing={3}>
+            <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
               {EXPENSE_REPORT_TYPES.map(type => {
                 const colorScheme = EXPENSE_REPORT_TYPE_COLORS[type] || "gray";
                 const details = EXPENSE_REPORT_TYPE_DETAILS[type];
@@ -906,13 +946,13 @@ const ExpenseReports = () => {
         if (isTravelExpense) {
           return (
             <VStack spacing={4} align="stretch">
-              <HStack justify="space-between">
+              <Flex justify="space-between" gap={3} wrap="wrap">
                 <Box>
                   <Heading size="sm">Mission et date</Heading>
                   <Text color="gray.500" fontSize="sm">Indiquez le nom de la mission concernée par les frais kilométriques.</Text>
                 </Box>
                 {getTypeBadge(formData.type)}
-              </HStack>
+              </Flex>
 
               <FormControl isRequired>
                 <FormLabel>Nom de la mission</FormLabel>
@@ -962,13 +1002,13 @@ const ExpenseReports = () => {
 
         return (
           <VStack spacing={4} align="stretch">
-            <HStack justify="space-between">
+            <Flex justify="space-between" gap={3} wrap="wrap">
               <Box>
                 <Heading size="sm">Informations de la note</Heading>
                 <Text color="gray.500" fontSize="sm">Renseignez l'objet, le montant et la date.</Text>
               </Box>
               {getTypeBadge(formData.type)}
-            </HStack>
+            </Flex>
 
             <FormControl isRequired>
               <FormLabel>Description</FormLabel>
@@ -1025,14 +1065,15 @@ const ExpenseReports = () => {
                       {formData.travelAddresses.map((address, index) => (
                         <Box key={index}>
                           <FormControl isRequired={index < 2}>
-                            <HStack justify="space-between" mb={2} align="center">
+                            <Flex justify="space-between" mb={2} align="center" gap={2} wrap="wrap">
                               <FormLabel mb={0}>
                                 {index === 0 ? "Adresse de départ" : index === 1 ? "Deuxième adresse" : `Adresse ${index + 1}`}
                               </FormLabel>
-                              <HStack spacing={2}>
+                              <Flex gap={2} wrap="wrap">
                                 {index === 1 && (
                                   <Button
                                     size="xs"
+                                    minH="44px"
                                     variant={formData.travelRoundTrip ? "solid" : "outline"}
                                     colorScheme="blue"
                                     onClick={handleToggleRoundTrip}
@@ -1043,6 +1084,7 @@ const ExpenseReports = () => {
                                 {index >= 2 && (
                                   <Button
                                     size="xs"
+                                    minH="44px"
                                     variant={formData.travelIntermediateRoundTrips[index] ? "solid" : "outline"}
                                     colorScheme="purple"
                                     onClick={() => handleToggleIntermediateRoundTrip(index)}
@@ -1051,12 +1093,12 @@ const ExpenseReports = () => {
                                   </Button>
                                 )}
                                 {formData.travelAddresses.length > 2 && index > 1 && (
-                                  <Button size="xs" variant="ghost" colorScheme="red" leftIcon={<FiTrash2 />} onClick={() => handleRemoveTravelAddress(index)}>
+                                  <Button size="xs" minH="44px" variant="ghost" colorScheme="red" leftIcon={<FiTrash2 />} onClick={() => handleRemoveTravelAddress(index)}>
                                     Retirer
                                   </Button>
                                 )}
-                              </HStack>
-                            </HStack>
+                              </Flex>
+                            </Flex>
                             <AddressInput
                               size="md"
                               value={address}
@@ -1261,11 +1303,11 @@ const ExpenseReports = () => {
   };
 
   return (
-    <VStack align="stretch" spacing={6}>
+    <VStack align="stretch" spacing={6} minW={0}>
       {/* Header */}
-      <HStack justify="space-between">
+      <Flex justify="space-between" direction={{ base: "column", md: "row" }} align={{ base: "stretch", md: "center" }} gap={4}>
         <Box>
-          <Heading size="lg">Mes notes de frais</Heading>
+          <Heading as="h2" size="md">Mes notes de frais</Heading>
           <Text color="gray.500" fontSize="sm">
             Déposez vos notes de frais en attente de validation
           </Text>
@@ -1275,16 +1317,18 @@ const ExpenseReports = () => {
           colorScheme="green"
           onClick={handleOpenCreateModal}
           isLoading={loading}
+          minH="44px"
+          flexShrink={0}
         >
           Nouvelle note
         </Button>
-      </HStack>
+      </Flex>
 
       {/* Statistiques personnelles */}
       {myReports.length > 0 && (
         <Card>
           <CardBody>
-            <HStack spacing={8}>
+            <SimpleGrid columns={{ base: 1, sm: 2, xl: 3 }} spacing={5}>
               <Box>
                 <Text fontSize="sm" color="gray.500">Total déposé</Text>
                 <Heading size="md" color="green.600">
@@ -1307,7 +1351,7 @@ const ExpenseReports = () => {
                   )}
                 </Heading>
               </Box>
-            </HStack>
+            </SimpleGrid>
           </CardBody>
         </Card>
       )}
@@ -1323,8 +1367,31 @@ const ExpenseReports = () => {
           Aucune note de frais déposée pour le moment
         </Alert>
       ) : (
-        <Card>
+        <>
+        <VStack as="ul" listStyleType="none" m={0} p={0} align="stretch" spacing={4} display={{ base: "flex", xl: "none" }}>
+          {myReports.map(report => (
+            <Card as="li" key={report.id} variant="outline" minW={0}>
+              <CardBody p={4}>
+                <VStack align="stretch" spacing={4}>
+                  <Flex justify="space-between" align="start" gap={2} wrap="wrap">
+                    <Text fontSize="sm" color="gray.600">{formatDate(report.date || report.createdAt)}</Text>
+                    <Text fontWeight="bold" color="green.700">{formatCurrency(report.amount)}</Text>
+                  </Flex>
+                  <Flex gap={2} wrap="wrap">
+                    {getTypeBadge(report.type)}
+                    {getStatusBadge(report.status)}
+                  </Flex>
+                  {renderReportDetails(report)}
+                  <Text fontSize="xs" color="gray.600" overflowWrap="anywhere">Auteur : {report.createdBy || 'Anon'}</Text>
+                  {renderReportActions(report)}
+                </VStack>
+              </CardBody>
+            </Card>
+          ))}
+        </VStack>
+        <Card display={{ base: "none", xl: "block" }} minW={0}>
           <CardBody p={0}>
+            <Box overflowX="auto">
             <Table variant="simple" size="sm">
               <Thead>
                 <Tr>
@@ -1342,23 +1409,7 @@ const ExpenseReports = () => {
                   <Tr key={report.id}>
                     <Td>{formatDate(report.date || report.createdAt)}</Td>
                     <Td>{getTypeBadge(report.type)}</Td>
-                    <Td>
-                      <VStack align="start" spacing={0}>
-                        <Text fontWeight="bold" fontSize="sm">
-                          {report.description}
-                        </Text>
-                        {report.notes && (
-                          <Text fontSize="xs" color="gray.500" whiteSpace="pre-wrap">
-                            {parseAndFormatOldTravelNotes(report.notes)}
-                          </Text>
-                        )}
-                        {report.statusNotes && (
-                          <Text fontSize="sm" color="orange.700" whiteSpace="pre-wrap">
-                            {String(report.status).toLowerCase() === 'returned' ? 'Correction demandée' : 'Motif / dernier retour'} : {report.statusNotes}
-                          </Text>
-                        )}
-                      </VStack>
-                    </Td>
+                    <Td minW="180px" maxW="360px">{renderReportDetails(report)}</Td>
                     <Td isNumeric fontWeight="bold">
                       {formatCurrency(report.amount)}
                     </Td>
@@ -1366,51 +1417,25 @@ const ExpenseReports = () => {
                     <Td fontSize="xs" color="gray.600">
                       {report.createdBy || 'Anon'}
                     </Td>
-                    <Td>
-                      {String(report.status).toLowerCase() === 'returned' && (
-                        <Button size="xs" colorScheme="orange" onClick={() => setCorrectionReport(report)}>
-                          Corriger et renvoyer
-                        </Button>
-                      )}
-                      {report.status === "PENDING" && (
-                        <Button
-                          size="xs"
-                          leftIcon={<FiTrash2 />}
-                          variant="ghost"
-                          colorScheme="red"
-                          onClick={() => handleDelete(report.id)}
-                        >
-                          Supprimer
-                        </Button>
-                      )}
-                      {getAttachmentUrl(report) && (
-                        <Button
-                          size="xs"
-                          leftIcon={<FiDownload />}
-                          variant="ghost"
-                          colorScheme="blue"
-                          onClick={() => setSelectedAttachment({ reportId: report.id, label: getAttachmentLabel(report) })}
-                        >
-                          {getAttachmentLabel(report)}
-                        </Button>
-                      )}
-                    </Td>
+                    <Td minW="170px" maxW="240px">{renderReportActions(report)}</Td>
                   </Tr>
                 ))}
               </Tbody>
             </Table>
+            </Box>
           </CardBody>
         </Card>
+        </>
       )}
 
       {/* Modal de création */}
-      <Modal isOpen={isOpen} onClose={handleCloseCreateModal} size="6xl" scrollBehavior="inside">
+      <Modal isOpen={isOpen} onClose={handleCloseCreateModal} size={{ base: "full", md: "6xl" }} scrollBehavior="inside">
         <ModalOverlay />
-        <ModalContent maxW={{ base: "96vw", xl: "1180px" }}>
+        <ModalContent maxW={{ base: "100%", md: "96vw", xl: "1180px" }} my={{ base: 0, md: 8 }} borderRadius={{ base: 0, md: "lg" }}>
           <ModalHeader>Nouvelle note de frais</ModalHeader>
-          <ModalBody>
+          <ModalBody px={{ base: 4, md: 6 }}>
             <VStack spacing={6} align="stretch">
-              <Stepper index={activeStep} size="sm" colorScheme="green">
+              <Stepper index={activeStep} size="sm" colorScheme="green" gap={{ base: 1, md: 3 }}>
                 {currentWizardSteps.map((step) => (
                   <Step key={step.title}>
                     <StepIndicator>
@@ -1420,7 +1445,7 @@ const ExpenseReports = () => {
                         active={<StepNumber />}
                       />
                     </StepIndicator>
-                    <Box flexShrink="0">
+                    <Box flexShrink="0" display={{ base: "none", md: "block" }}>
                       <StepTitle>{step.title}</StepTitle>
                       <StepDescription>{step.description}</StepDescription>
                     </Box>
@@ -1428,6 +1453,9 @@ const ExpenseReports = () => {
                   </Step>
                 ))}
               </Stepper>
+              <Text display={{ base: "block", md: "none" }} fontSize="sm" fontWeight="semibold" aria-live="polite">
+                Étape {activeStep + 1} sur {currentWizardSteps.length} : {currentWizardSteps[activeStep].title} — {currentWizardSteps[activeStep].description}
+              </Text>
 
               <Box minH={{ base: "360px", lg: "520px" }}>
                 {renderWizardContent()}
@@ -1435,22 +1463,23 @@ const ExpenseReports = () => {
             </VStack>
           </ModalBody>
 
-          <ModalFooter>
-            <Button variant="ghost" mr={3} onClick={handleCloseCreateModal}>
+          <ModalFooter gap={2} flexWrap="wrap" px={{ base: 4, md: 6 }} borderTopWidth="1px" pb="max(16px, env(safe-area-inset-bottom))">
+            <Button variant="ghost" minH="44px" onClick={handleCloseCreateModal}>
               Annuler
             </Button>
             {activeStep > 0 && (
-              <Button variant="outline" mr={3} onClick={handlePreviousStep}>
+              <Button variant="outline" minH="44px" onClick={handlePreviousStep}>
                 Retour
               </Button>
             )}
             {activeStep < currentWizardSteps.length - 1 ? (
-              <Button colorScheme="green" onClick={handleNextStep} isDisabled={activeStep === 0 && !formData.type}>
+              <Button colorScheme="green" minH="44px" onClick={handleNextStep} isDisabled={activeStep === 0 && !formData.type}>
                 Continuer
               </Button>
             ) : (
               <Button
                 colorScheme="green"
+                minH="44px"
                 onClick={handleSubmit}
                 isLoading={loading}
               >

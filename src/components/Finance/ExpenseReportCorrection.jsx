@@ -49,9 +49,9 @@ export default function ExpenseReportCorrection({ report, onClose, onSaved }) {
     }
   };
   return (
-    <Modal isOpen onClose={saving ? () => {} : onClose} size="xl" scrollBehavior="inside" closeOnOverlayClick={false}>
+    <Modal isOpen onClose={saving ? () => {} : onClose} size={{ base: "full", md: "xl" }} scrollBehavior="inside" closeOnOverlayClick={false}>
       <ModalOverlay />
-      <ModalContent>
+      <ModalContent my={{ base: 0, md: 8 }} borderRadius={{ base: 0, md: "lg" }}>
         <ModalHeader>Corriger et renvoyer la note</ModalHeader>
         <ModalBody>
           <VStack align="stretch" spacing={4} as="fieldset" disabled={saving} border={0} p={0}>
@@ -68,9 +68,9 @@ export default function ExpenseReportCorrection({ report, onClose, onSaved }) {
             <Text fontSize="sm">La note repassera en attente de validation après l’envoi.</Text>
           </VStack>
         </ModalBody>
-        <ModalFooter gap={3}>
-          <Button onClick={onClose} isDisabled={saving}>Annuler</Button>
-          <Button colorScheme="blue" onClick={submit} isLoading={saving}>Renvoyer pour validation</Button>
+        <ModalFooter gap={3} flexDirection={{ base: "column-reverse", sm: "row" }} alignItems="stretch" borderTopWidth="1px" pb="max(16px, env(safe-area-inset-bottom))">
+          <Button minH="44px" onClick={onClose} isDisabled={saving}>Annuler</Button>
+          <Button minH="44px" colorScheme="blue" onClick={submit} isLoading={saving}>Renvoyer pour validation</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>

@@ -484,7 +484,7 @@ export default function Header() {
                   Mon Adhésion
                 </MenuItem>
                 <MenuItem as={RouterLink} to="/dashboard/ndf">
-                  Note de Frais
+                  🧾 Notes de frais
                 </MenuItem>
                 {canManageBot && (
                   <MenuItem as={RouterLink} to="/accueil/myrbe/920lebot">
@@ -586,7 +586,7 @@ export default function Header() {
                 _hover={{ bg: "gray.100" }}
                 _active={{ bg: "gray.200" }}
               >
-                Note de Frais
+                🧾 Notes de frais
               </Button>
               <Button 
                 as={RouterLink} 
