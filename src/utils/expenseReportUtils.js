@@ -2,6 +2,23 @@
  * Utilitaires pour les notes de frais
  */
 
+export const normalizeExpenseReportStatus = (status) => {
+  const value = String(status || '').toLowerCase();
+  const aliases = {
+    open: 'PENDING', pending: 'PENDING', submitted: 'PENDING',
+    approved: 'APPROVED',
+    paid: 'PAID', reimbursed: 'PAID',
+    closed: 'REJECTED', rejected: 'REJECTED',
+    returned: 'RETURNED',
+  };
+  return aliases[value] || status;
+};
+
+export const normalizeExpenseReportType = (type) => ({
+  'Note de frais avec justificatif': 'NDF avec justificatif',
+  'Frais de déplacement': 'Frais KM',
+}[type] || type || 'NDF avec justificatif');
+
 export const validateExpenseReport = (report) => {
   const errors = [];
 

@@ -14,6 +14,7 @@ import { FiPlus, FiTrash2, FiDownload } from "react-icons/fi";
 import { useFinanceData } from "../../hooks/useFinanceData";
 import ExpenseAttachmentViewer from './ExpenseAttachmentViewer.jsx';
 import ExpenseReportCorrection from './ExpenseReportCorrection.jsx';
+import { normalizeExpenseReportStatus, normalizeExpenseReportType } from "../../utils/expenseReportUtils";
 import AddressInput from "../AddressInput.jsx";
 import { geocodeAddress as sharedGeocodeAddress } from "../../lib/routeCalc.js";
 import "../../leaflet-custom.css";
@@ -806,21 +807,7 @@ const ExpenseReports = () => {
   };
 
   const getStatusBadge = (status) => {
-    // Mapper les statuts de la BD aux statuts de l'app (même que ExpenseReportsManagement)
-    const statusMap = {
-      'open': 'PENDING',
-      'PENDING': 'PENDING',
-      'approved': 'APPROVED',
-      'APPROVED': 'APPROVED',
-      'paid': 'PAID',
-      'PAID': 'PAID',
-      'closed': 'REJECTED',
-      'REJECTED': 'REJECTED',
-      'returned': 'RETURNED',
-      'RETURNED': 'RETURNED',
-    };
-    
-    const normalizedStatus = statusMap[status] || 'PENDING';
+    const normalizedStatus = normalizeExpenseReportStatus(status);
     
     const statusConfig = {
       PENDING: { colorScheme: "yellow", label: "✉️ Envoyée" },
@@ -829,12 +816,12 @@ const ExpenseReports = () => {
       REJECTED: { colorScheme: "red", label: "❌ NDF refusée" },
       RETURNED: { colorScheme: "orange", label: "Retournée pour correction" }
     };
-    const config = statusConfig[normalizedStatus] || statusConfig.PENDING;
-    return <Badge colorScheme={config.colorScheme} whiteSpace="normal">{config.label}</Badge>;
+    const config = statusConfig[normalizedStatus] || { colorScheme: "gray", label: "Statut inconnu" };
+    return <Badge colorScheme={config.colorScheme} whiteSpace="nowrap">{config.label}</Badge>;
   };
 
   const getTypeBadge = (type) => {
-    const label = type || DEFAULT_EXPENSE_REPORT_TYPE;
+    const label = normalizeExpenseReportType(type);
     return <Badge colorScheme={EXPENSE_REPORT_TYPE_COLORS[label] || "gray"} whiteSpace="normal">{label}</Badge>;
   };
 
@@ -854,7 +841,11 @@ const ExpenseReports = () => {
     return new Date(dateStr).toLocaleDateString("fr-FR");
   };
 
-  const totalAmount = myReports.reduce((sum, r) => sum + (r.amount || 0), 0);
+  const totalAmount = myReports.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+  const pendingCount = myReports.filter(r => normalizeExpenseReportStatus(r.status) === "PENDING").length;
+  const reimbursedAmount = myReports
+    .filter(r => normalizeExpenseReportStatus(r.status) === "PAID")
+    .reduce((sum, r) => sum + Number(r.amount || 0), 0);
 
   const renderReportDetails = (report) => (
     <VStack align="stretch" spacing={2} minW={0} overflowWrap="anywhere">
@@ -865,8 +856,13 @@ const ExpenseReports = () => {
         </Text>
       )}
       {report.statusNotes && (
-        <Text fontSize="sm" color="orange.700" bg="orange.50" p={2} borderRadius="md" whiteSpace="pre-wrap">
-          {String(report.status).toLowerCase() === 'returned' ? 'Correction demandée' : 'Motif / dernier retour'} : {report.statusNotes}
+        <Text
+          fontSize="sm"
+          color={['RETURNED', 'REJECTED'].includes(normalizeExpenseReportStatus(report.status)) ? "orange.700" : "gray.600"}
+          bg={['RETURNED', 'REJECTED'].includes(normalizeExpenseReportStatus(report.status)) ? "orange.50" : "gray.50"}
+          p={2} borderRadius="md" whiteSpace="pre-wrap"
+        >
+          {normalizeExpenseReportStatus(report.status) === 'RETURNED' ? 'Correction demandée' : normalizeExpenseReportStatus(report.status) === 'REJECTED' ? 'Motif du refus' : 'Historique du dernier retour'} : {report.statusNotes}
         </Text>
       )}
     </VStack>
@@ -887,10 +883,12 @@ const ExpenseReports = () => {
       {getAttachmentUrl(report) && (
         <Button
           size="sm" minH="44px" h="auto" py={2} leftIcon={<FiDownload />}
-          variant="outline" colorScheme="blue" whiteSpace="normal"
+          variant="outline" colorScheme="blue" maxW="100%"
+          title={getAttachmentLabel(report)}
+          aria-label={`Ouvrir le justificatif : ${getAttachmentLabel(report)}`}
           onClick={() => setSelectedAttachment({ reportId: report.id, label: getAttachmentLabel(report) })}
         >
-          <Text as="span" minW={0} overflowWrap="anywhere">{getAttachmentLabel(report)}</Text>
+          <Text as="span" minW={0} maxW="180px" isTruncated>{getAttachmentLabel(report)}</Text>
         </Button>
       )}
     </Flex>
@@ -1338,17 +1336,13 @@ const ExpenseReports = () => {
               <Box>
                 <Text fontSize="sm" color="gray.500">Notes en attente</Text>
                 <Heading size="md" color="yellow.600">
-                  {myReports.filter(r => r.status === "open").length}
+                  {pendingCount}
                 </Heading>
               </Box>
               <Box>
-                <Text fontSize="sm" color="gray.500">Notes remboursées</Text>
+                <Text fontSize="sm" color="gray.500">Montant remboursé</Text>
                 <Heading size="md" color="green.600">
-                  {formatCurrency(
-                    myReports
-                      .filter(r => r.status === "reimbursed")
-                      .reduce((sum, r) => sum + (r.amount || 0), 0)
-                  )}
+                  {formatCurrency(reimbursedAmount)}
                 </Heading>
               </Box>
             </SimpleGrid>
@@ -1400,23 +1394,22 @@ const ExpenseReports = () => {
                   <Th>Description</Th>
                   <Th isNumeric>Montant</Th>
                   <Th>Statut</Th>
-                  <Th>Auteur</Th>
                   <Th>Actions</Th>
                 </Tr>
               </Thead>
               <Tbody>
                 {myReports.map(report => (
                   <Tr key={report.id}>
-                    <Td>{formatDate(report.date || report.createdAt)}</Td>
+                    <Td whiteSpace="nowrap">{formatDate(report.date || report.createdAt)}</Td>
                     <Td>{getTypeBadge(report.type)}</Td>
-                    <Td minW="180px" maxW="360px">{renderReportDetails(report)}</Td>
-                    <Td isNumeric fontWeight="bold">
+                    <Td minW="180px" maxW="360px">
+                      {renderReportDetails(report)}
+                      <Text fontSize="xs" color="gray.600" mt={2} overflowWrap="anywhere">{report.createdBy || 'Anon'}</Text>
+                    </Td>
+                    <Td isNumeric fontWeight="bold" whiteSpace="nowrap">
                       {formatCurrency(report.amount)}
                     </Td>
                     <Td>{getStatusBadge(report.status)}</Td>
-                    <Td fontSize="xs" color="gray.600">
-                      {report.createdBy || 'Anon'}
-                    </Td>
                     <Td minW="170px" maxW="240px">{renderReportActions(report)}</Td>
                   </Tr>
                 ))}

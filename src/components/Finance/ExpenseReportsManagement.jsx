@@ -11,18 +11,13 @@ import { useFinanceData } from "../../hooks/useFinanceData";
 import { useUserRoles } from "../../hooks/useUserRoles";
 import { membersAPI } from "../../api/members";
 import ExpenseAttachmentViewer from './ExpenseAttachmentViewer.jsx';
-
-const DEFAULT_EXPENSE_REPORT_TYPE = "NDF avec justificatif";
+import { normalizeExpenseReportStatus as normalizeStatus, normalizeExpenseReportType } from "../../utils/expenseReportUtils";
 
 const EXPENSE_REPORT_TYPE_COLORS = {
   "NDF avec justificatif": "green",
   "Frais KM": "blue"
 };
 
-const LEGACY_EXPENSE_REPORT_TYPES = {
-  "Note de frais avec justificatif": "NDF avec justificatif",
-  "Frais de déplacement": "Frais KM"
-};
 const BANK_TRANSFER_URL = import.meta.env.VITE_BANK_TRANSFER_URL || "https://mabanque.bnpparibas/";
 
 /**
@@ -182,21 +177,7 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
   };
 
   const getStatusBadge = (status) => {
-    // Mapper les statuts de la BD aux statuts de l'app
-    const statusMap = {
-      'open': 'PENDING',
-      'PENDING': 'PENDING',
-      'approved': 'APPROVED',
-      'APPROVED': 'APPROVED',
-      'paid': 'PAID',
-      'PAID': 'PAID',
-      'closed': 'REJECTED',
-      'REJECTED': 'REJECTED',
-      'returned': 'RETURNED',
-      'RETURNED': 'RETURNED',
-    };
-    
-    const normalizedStatus = statusMap[status] || 'PENDING';
+    const normalizedStatus = normalizeStatus(status);
     
     const statusConfig = {
       PENDING: { colorScheme: "yellow", label: "✉️ Envoyée" },
@@ -205,12 +186,12 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
       REJECTED: { colorScheme: "red", label: "❌ NDF refusée" },
       RETURNED: { colorScheme: "orange", label: "Retournée pour correction" }
     };
-    const config = statusConfig[normalizedStatus] || statusConfig.PENDING;
+    const config = statusConfig[normalizedStatus] || { colorScheme: "gray", label: "Statut inconnu" };
     return <Badge colorScheme={config.colorScheme}>{config.label}</Badge>;
   };
 
   const getTypeBadge = (type) => {
-    const label = LEGACY_EXPENSE_REPORT_TYPES[type] || type || DEFAULT_EXPENSE_REPORT_TYPE;
+    const label = normalizeExpenseReportType(type);
     return <Badge colorScheme={EXPENSE_REPORT_TYPE_COLORS[label] || "gray"}>{label}</Badge>;
   };
 
@@ -347,19 +328,6 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
     }
     
     return notes;
-  };
-
-  // Helper pour normaliser le statut
-  const normalizeStatus = (status) => {
-    const map = {
-      'open': 'PENDING',
-      'approved': 'APPROVED',
-      'paid': 'PAID',
-      'closed': 'REJECTED',
-      'returned': 'RETURNED',
-      'submitted': 'PENDING',
-    };
-    return map[status?.toLowerCase()] || status;
   };
 
   // Filtrer par statut
@@ -648,7 +616,7 @@ const ExpenseReportsManagement = ({ currentUser, userRoles }) => {
                   <Box bg="gray.50" p={4} borderRadius="md" w="full">
                     <Text fontSize="sm" fontWeight="bold" mb={2}>Note concernée :</Text>
                     <Text fontSize="sm"><strong>Membre:</strong> {selectedReport.createdBy || selectedReport.userName}</Text>
-                    <Text fontSize="sm"><strong>Type:</strong> {selectedReport.type || DEFAULT_EXPENSE_REPORT_TYPE}</Text>
+                    <Text fontSize="sm"><strong>Type:</strong> {normalizeExpenseReportType(selectedReport.type)}</Text>
                     <Text fontSize="sm"><strong>Description:</strong> {selectedReport.description}</Text>
                     <Text fontSize="sm"><strong>Montant:</strong> {formatCurrency(selectedReport.amount)}</Text>
                   </Box>
