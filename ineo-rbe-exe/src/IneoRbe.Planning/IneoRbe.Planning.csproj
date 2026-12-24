@@ -64,6 +64,7 @@
     <Resource Include="Assets\header-logo-right.png" />
     <Compile Include="App.cs" />
     <Compile Include="MainWindow.cs" />
+    <Compile Include="AssistanceWindow.cs" />
     <Compile Include="Api.cs" />
     <Compile Include="Json.cs" />
     <Compile Include="Ui.cs" />

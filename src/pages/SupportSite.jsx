@@ -307,6 +307,7 @@ export default function SupportSite() {
       setReports(normalized);
     } catch (e) {
       console.error('Erreur chargement rétroreports:', e);
+      toast({ title: 'Chargement impossible', description: 'Les tickets n’ont pas pu être actualisés. Réessayez dans quelques instants.', status: 'error', duration: 5000, isClosable: true });
     }
   };
 

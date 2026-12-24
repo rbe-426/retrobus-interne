@@ -4,6 +4,14 @@ Application Windows embarquée destinée aux ordinateurs installés dans les bus
 
 ## Compatibilité et fonctionnement
 
+### Gestionnaire : assistance F1 (26.12.001)
+
+**F1** ou **Assistance (F1)** capture la page du Gestionnaire et ouvre un formulaire : bug, suggestion ou autre demande, titre, description et commentaire. La capture peut être décochée avant l'envoi volontaire vers **URBEX > RétroSupport > InéoRBE Gestionnaire**.
+
+Le ticket conserve la capture PNG (2 Mo maximum, 1600 pixels par côté), la page et la version dans ses détails en base via l'API authentifiée. Les droits, commentaires et statuts de RétroSupport s'appliquent ; les archives restent dans l'onglet Archives. Les surfaces natives intégrées peuvent être absentes de la capture WPF. En cas d'envoi non confirmé, la saisie reste dans le formulaire : vérifier RétroSupport avant de réessayer pour éviter un doublon.
+
+Les versions suivent **AA.MM.REV** (année, mois, révision à trois chiffres).
+
 - **Windows XP SP3 à Windows 11** (32 et 64 bits) ;
 - **.NET Framework 4.0 minimum** (dernière version installable sur XP ; déjà présent ou installable sur Windows 7 et plus récent). L'installateur vérifie sa présence ;
 - interface locale minimaliste ;

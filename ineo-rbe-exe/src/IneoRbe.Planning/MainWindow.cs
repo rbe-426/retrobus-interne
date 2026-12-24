@@ -16,6 +16,8 @@ namespace IneoRbe.Planning
         private readonly TextBlock _updateText = Ui.Text(string.Empty, 11, false, Brushes.White);
         private readonly Button _updateButton;
         private UpdateDescriptor _pending;
+        private string _currentPage;
+        private bool _assistanceOpen;
 
         public MainWindow(string updateNotice, UpdateDescriptor pendingUpdate)
         {
@@ -46,6 +48,9 @@ namespace IneoRbe.Planning
             _updateText.VerticalAlignment = VerticalAlignment.Center;
             _updateText.Margin = new Thickness(14, 0, 0, 0);
             statusBar.Children.Add(logout);
+            var assistance = Ui.Button("Assistance (F1)", (s, e) => OpenAssistance());
+            DockPanel.SetDock(assistance, Dock.Right);
+            statusBar.Children.Add(assistance);
             statusBar.Children.Add(_updateButton);
             statusBar.Children.Add(user);
             statusBar.Children.Add(_updateText);
@@ -74,6 +79,12 @@ namespace IneoRbe.Planning
             root.Children.Add(tree);
             root.Children.Add(_content);
             Content = root;
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key != System.Windows.Input.Key.F1) return;
+                e.Handled = true;
+                if (!e.IsRepeat) OpenAssistance();
+            };
 
             Loaded += (s, e) =>
             {
@@ -118,6 +129,16 @@ namespace IneoRbe.Planning
                 _views[key] = view;
             }
             _content.Content = view;
+            _currentPage = key;
+        }
+
+        private void OpenAssistance()
+        {
+            if (_assistanceOpen) return;
+            _assistanceOpen = true;
+            try { new AssistanceWindow(this, _currentPage, ReleaseVersion.Format(_version)).ShowDialog(); }
+            catch (Exception exception) { Ui.Error("Impossible d'ouvrir l'assistance : " + exception.Message); }
+            finally { _assistanceOpen = false; }
         }
 
         private void Relogin()

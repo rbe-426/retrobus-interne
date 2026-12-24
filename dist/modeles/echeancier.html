@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Échéancier de règlement — RétroBus Essonne</title>
+  <style>
+    :root { font-family: Montserrat, Arial, sans-serif; color: #1e293b; background: #eef2f6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; }
+    .workspace { max-width: 1180px; margin: auto; display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 24px; align-items: start; }
+    .editor, .sheet { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 8px 30px #0f172a0d; }
+    h1 { font-size: 19px; margin: 0 0 12px; }
+    h2 { font-size: 14px; margin: 0 0 12px; }
+    .help, .muted { color: #64748b; font-size: 12px; line-height: 1.6; }
+    label { display: block; font-size: 12px; font-weight: 700; margin: 16px 0 5px; }
+    input, textarea, button { font: inherit; }
+    input, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+    textarea { resize: vertical; min-height: 80px; }
+    input:focus, textarea:focus, button:focus-visible { outline: 2px solid #be003c; outline-offset: 2px; }
+    button { min-height: 44px; padding: 10px 14px; border: 0; border-radius: 6px; background: #be003c; color: white; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #e2e8f0; color: #0f172a; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .buttons button { flex: 1; }
+    #error { color: #9f1239; font-size: 13px; line-height: 1.5; }
+    #status { font-size: 12px; color: #475569; }
+    .sheet { font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+    .header { display: grid; grid-template-columns: 45% 55%; align-items: center; border-bottom: 1px solid #f1f5f9; padding: 0 0 2px 14px; min-height: 74px; }
+    .header img { display: block; max-width: 100%; object-fit: contain; width: auto; height: auto; }
+    .header .logo { max-height: 44px; }
+    .header .logo-right { max-height: 72px; margin-left: auto; }
+    .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+    .box { padding: 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; }
+    .creditor { background: #0f172a; color: white; border-color: #0f172a; }
+    .label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: #64748b; }
+    .creditor .label { color: #fb7185; }
+    .name { font-weight: 700; font-size: 14px; margin: 5px 0; }
+    .multiline { white-space: pre-wrap; }
+    .document-title { background: #fff1f2; border-left: 4px solid #f43f5e; padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; }
+    .document-title h1 { color: #be003c; font-size: 17px; margin-bottom: 4px; }
+    .document-title p { margin: 3px 0; }
+    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
+    .summary strong { display: block; font-size: 17px; color: #0f172a; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0 20px; font-size: 12px; }
+    th { text-align: left; background: #f8fafc; font-size: 10px; text-transform: uppercase; color: #64748b; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; }
+    th:last-child, td:last-child { text-align: right; }
+    tfoot { font-weight: 700; }
+    .conditions { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; padding: 14px; border-radius: 10px; margin: 16px 0; }
+    .conditions p { margin: 0; }
+    .signature { min-height: 110px; background: white; }
+    footer { border-top: 1px solid #f1f5f9; padding-top: 12px; margin-top: 16px; text-align: center; font-size: 10px; color: #64748b; }
+    [hidden] { display: none !important; }
+    @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; } }
+    @media (max-width: 480px) { body { padding: 10px; } .editor, .sheet { padding: 16px; } .parties, .summary { grid-template-columns: 1fr; } th, td { padding: 8px 4px; } }
+    @page { size: A4; margin: 14mm; }
+    @media print {
+      :root, body { background: white; }
+      body { padding: 0; }
+      .editor { display: none; }
+      .workspace { display: block; max-width: none; }
+      .sheet { padding: 0; box-shadow: none; border-radius: 0; font-size: 11px; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .parties { grid-template-columns: 1fr 1fr; }
+      .summary { grid-template-columns: repeat(3, 1fr); }
+      .header, .parties, .document-title, .summary, tr { break-inside: avoid; }
+      h2 { break-after: avoid; }
+      thead { display: table-header-group; }
+      tfoot { display: table-row-group; }
+      .conditions { box-decoration-break: clone; }
+    }
+  </style>
+</head>
+<body>
+  <div class="workspace">
+    <aside class="editor" aria-label="Configuration de l'échéancier">
+      <h1>Préparer l'échéancier</h1>
+      <p class="help">Le débiteur est celui qui doit payer ; le créancier est celui qui reçoit les paiements. Les mensualités sont calculées au centime près. Vous pouvez ajuster chaque date et montant dans le tableau de saisie.</p>
+      <p class="help">Les données restent dans cette page : aucun envoi ni sauvegarde automatique. Téléchargez le HTML pour conserver vos modifications, ou imprimez-le en PDF.</p>
+      <form id="form">
+        <label for="reference">Référence du document</label>
+        <input id="reference" name="reference" value="ECH-2026-001" required>
+        <label for="date">Date du document</label>
+        <input id="date" name="date" type="date" required>
+        <label for="debtor">Débiteur — doit payer</label>
+        <input id="debtor" name="debtor" value="Association RétroBus Essonne" required>
+        <label for="debtorDetails">Adresse et coordonnées du débiteur</label>
+        <textarea id="debtorDetails" name="debtorDetails" placeholder="Adresse, représentant, contact…"></textarea>
+        <label for="creditor">Créancier — reçoit les paiements</label>
+        <input id="creditor" name="creditor" placeholder="Nom ou raison sociale" required>
+        <label for="creditorDetails">Adresse et coordonnées du créancier</label>
+        <textarea id="creditorDetails" name="creditorDetails" placeholder="Adresse et contact…"></textarea>
+        <label for="purpose">Origine de la somme due</label>
+        <textarea id="purpose" name="purpose" placeholder="Objet, référence de facture ou de l'accord…" required></textarea>
+        <label for="amount">Somme totale due (€)</label>
+        <input id="amount" name="amount" type="number" min="0.01" step="0.01" placeholder="Ex. : 1200,00" required>
+        <label for="count">Nombre de mensualités</label>
+        <input id="count" name="count" type="number" min="1" step="1" value="3" required>
+        <label for="firstDate">Date de la première échéance</label>
+        <input id="firstDate" name="firstDate" type="date" required>
+        <label for="payment">Mode et référence de paiement</label>
+        <textarea id="payment" name="payment" placeholder="Ex. : virement au créancier, référence à indiquer, coordonnées bancaires du bénéficiaire…" required></textarea>
+        <label for="conditions">Conditions particulières (facultatif)</label>
+        <textarea id="conditions" name="conditions" rows="7" placeholder="Saisissez les conditions convenues : remboursement anticipé, procédure en cas de retard, modification des dates, justificatifs…"></textarea>
+        <p class="help">Aucune pénalité ni clause n'est ajoutée automatiquement. Faites valider les conditions par les parties avant signature.</p>
+        <div class="buttons"><button type="submit">Générer les mensualités</button></div>
+        <p class="help">Générer à nouveau remplace les dates et montants personnalisés ci-dessous.</p>
+      </form>
+      <div id="scheduleEditor" hidden>
+        <h2>Dates et montants personnalisables</h2>
+        <div id="scheduleFields"></div>
+      </div>
+      <p id="error" role="alert"></p>
+      <p id="status" role="status">Document à compléter.</p>
+      <div class="buttons">
+        <button type="button" class="secondary" id="download">Télécharger le HTML</button>
+        <button type="button" id="print">Imprimer / PDF</button>
+      </div>
+      <noscript>Activez JavaScript pour calculer et personnaliser cet échéancier.</noscript>
+    </aside>
+
+    <main class="sheet" aria-label="Échéancier de règlement">
+      <header class="header">
+        <img class="logo" src="../icons/logo_devis.png" alt="Association RétroBus Essonne">
+        <img class="logo-right" src="../icons/logo_devis_droite.png" alt="">
+      </header>
+      <div class="parties">
+        <section class="box">
+          <div class="label">Débiteur — doit payer</div>
+          <div class="name" id="outDebtor">Association RétroBus Essonne</div>
+          <div class="multiline" id="outDebtorDetails"></div>
+        </section>
+        <section class="box creditor">
+          <div class="label">Créancier — reçoit les paiements</div>
+          <div class="name" id="outCreditor">À renseigner</div>
+          <div class="multiline" id="outCreditorDetails"></div>
+        </section>
+      </div>
+      <section class="document-title">
+        <h1>Échéancier de règlement</h1>
+        <p>N° <strong id="outReference">ECH-2026-001</strong> · Date : <span id="outDate">À renseigner</span></p>
+        <p class="multiline" id="outPurpose">Origine de la somme due à préciser.</p>
+      </section>
+      <p>Le présent document décrit la proposition de règlement échelonné de la somme due par le débiteur au créancier. Il est soumis à l'accord des deux parties.</p>
+      <div class="summary">
+        <div class="box"><span class="label">Somme due</span><strong id="outAmount">—</strong></div>
+        <div class="box"><span class="label">Échéances</span><strong id="outCount">—</strong></div>
+        <div class="box"><span class="label">Dernier règlement prévu</span><strong id="outEnd">—</strong></div>
+      </div>
+      <table aria-label="Calendrier de règlement">
+        <thead><tr><th scope="col">Échéance</th><th scope="col">Date de règlement</th><th scope="col">Montant</th></tr></thead>
+        <tbody id="schedule"><tr><td colspan="3">Complétez le formulaire pour générer les échéances.</td></tr></tbody>
+        <tfoot><tr><td colspan="2">Total prévu</td><td id="outTotal">—</td></tr></tfoot>
+      </table>
+      <section class="box"><h2>Modalités de paiement</h2><div class="multiline" id="outPayment">À préciser.</div></section>
+      <section class="conditions" id="conditionsBlock" hidden><h2>Conditions particulières</h2><p class="multiline" id="outConditions"></p></section>
+      <div class="parties">
+        <section class="box signature"><h2>Pour le débiteur</h2><div id="signDebtor">Association RétroBus Essonne</div><div class="muted">Bon pour accord · Date et signature</div></section>
+        <section class="box signature"><h2>Pour le créancier</h2><div id="signCreditor">À renseigner</div><div class="muted">Bon pour accord · Date et signature</div></section>
+      </div>
+      <footer>Échéancier de règlement · RétroBus Essonne<br>Ce document ne constitue pas un justificatif de paiement.</footer>
+    </main>
+  </div>
+  <script>
+    const form = document.getElementById('form');
+    const field = (name) => form.elements.namedItem(name);
+    const output = (id, value) => { document.getElementById(id).textContent = value; };
+    const currency = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+    const money = (cents) => currency.format(cents / 100);
+    const localDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const today = localDate(new Date());
+    if (!field('date').value) field('date').value = today;
+    if (!field('firstDate').value) field('firstDate').value = today;
+    const formatDate = (value) => value.split('-').reverse().join('/');
+    const centsFrom = (value) => {
+      if (!/^\d+(?:\.\d{1,2})?$/.test(value)) throw new Error('Saisissez un montant positif avec deux décimales au maximum.');
+      const [whole, fraction = ''] = value.split('.');
+      const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+      if (!Number.isSafeInteger(cents) || cents <= 0) throw new Error('Le montant doit être positif et calculable au centime près.');
+      return cents;
+    };
+    const validDate = (value) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number(value.slice(0, 4)) < 1000) throw new Error('Renseignez une date valide entre les années 1000 et 9999.');
+      const date = new Date(`${value}T12:00:00`);
+      if (!Number.isFinite(date.getTime()) || localDate(date) !== value) throw new Error('Une date de règlement est invalide.');
+      return date;
+    };
+    const readRows = () => [...document.querySelectorAll('#scheduleFields .installment')].map((row) => ({
+      date: row.querySelector('[type="date"]').value,
+      cents: centsFrom(row.querySelector('[type="number"]').value),
+    }));
+    function syncDetails() {
+      const mapping = { debtor: 'outDebtor', debtorDetails: 'outDebtorDetails', creditor: 'outCreditor', creditorDetails: 'outCreditorDetails', reference: 'outReference', purpose: 'outPurpose', payment: 'outPayment', conditions: 'outConditions' };
+      for (const [name, id] of Object.entries(mapping)) output(id, field(name).value);
+      output('outDate', formatDate(field('date').value));
+      output('signDebtor', field('debtor').value);
+      output('signCreditor', field('creditor').value);
+      document.getElementById('conditionsBlock').hidden = !field('conditions').value.trim();
+    }
+    function validateRows(rows) {
+      if (!rows.length) throw new Error('Générez d’abord les échéances.');
+      let total = 0;
+      rows.forEach((row, index) => {
+        validDate(row.date);
+        if (index && row.date <= rows[index - 1].date) throw new Error('Les dates des échéances doivent être dans un ordre strictement croissant.');
+        total += row.cents;
+        if (!Number.isSafeInteger(total)) throw new Error('Le total dépasse la précision de calcul disponible.');
+      });
+      if (total !== centsFrom(field('amount').value)) throw new Error(`Le total des échéances (${money(total)}) doit correspondre exactement à la somme due.`);
+      if (rows.length !== Number(field('count').value)) throw new Error('Le nombre de mensualités a changé : générez à nouveau les échéances.');
+      if (rows[0].date !== field('firstDate').value) throw new Error('La première date a changé : générez à nouveau les échéances ou corrigez la date de départ.');
+      return total;
+    }
+    function render() {
+      syncDetails();
+      const rows = readRows();
+      const total = validateRows(rows);
+      const body = document.getElementById('schedule');
+      body.replaceChildren();
+      rows.forEach((row, index) => {
+        const tr = document.createElement('tr');
+        for (const value of [`${index + 1} / ${rows.length}`, formatDate(row.date), money(row.cents)]) {
+          const td = document.createElement('td');
+          td.textContent = value;
+          tr.append(td);
+        }
+        body.append(tr);
+      });
+      output('outAmount', money(total));
+      output('outTotal', money(total));
+      output('outCount', String(rows.length));
+      output('outEnd', formatDate(rows.at(-1).date));
+      output('error', '');
+      output('status', 'Échéancier à jour. Total vérifié au centime près.');
+    }
+    function showError(error) {
+      output('error', error.message);
+      output('status', 'Document incomplet ou modifié : corrigez les champs avant de le partager.');
+    }
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      try {
+        const total = centsFrom(field('amount').value);
+        const count = Number(field('count').value);
+        const first = validDate(field('firstDate').value);
+        if (!Number.isSafeInteger(count) || count < 1 || count > total) throw new Error('Chaque échéance doit représenter au moins un centime.');
+        if (first.getFullYear() * 12 + first.getMonth() + count - 1 >= 10000 * 12) throw new Error('La dernière échéance dépasse l’année 9999.');
+        const base = Math.floor(total / count);
+        const remainder = total % count;
+        const rows = document.createDocumentFragment();
+        for (let index = 0; index < count; index++) {
+          const lastDay = new Date(first.getFullYear(), first.getMonth() + index + 1, 0).getDate();
+          const due = new Date(first.getFullYear(), first.getMonth() + index, Math.min(first.getDate(), lastDay));
+          const row = document.createElement('div');
+          row.className = 'installment';
+          const label = document.createElement('label');
+          label.textContent = `Échéance ${index + 1}`;
+          label.htmlFor = `due-${index}`;
+          const date = document.createElement('input');
+          Object.assign(date, { type: 'date', id: `due-${index}`, value: localDate(due), required: true });
+          date.setAttribute('aria-label', `Date de l'échéance ${index + 1}`);
+          const amount = document.createElement('input');
+          Object.assign(amount, { type: 'number', min: '0.01', step: '0.01', value: ((base + (index < remainder ? 1 : 0)) / 100).toFixed(2), required: true });
+          amount.setAttribute('aria-label', `Montant de l'échéance ${index + 1} en euros`);
+          row.append(label, date, amount);
+          rows.append(row);
+        }
+        document.getElementById('scheduleFields').replaceChildren(rows);
+        document.getElementById('scheduleEditor').hidden = false;
+        render();
+      } catch (error) { showError(error); }
+    });
+    form.addEventListener('input', () => {
+      syncDetails();
+      output('status', 'Modifications en cours. Vérifiez ou générez les échéances avant de partager.');
+    });
+    document.getElementById('scheduleFields').addEventListener('input', (event) => {
+      if (event.target.id === 'due-0') field('firstDate').value = event.target.value;
+      try { render(); } catch (error) { showError(error); }
+    });
+    function ready() {
+      if (!form.reportValidity()) return false;
+      try { validDate(field('date').value); render(); return true; }
+      catch (error) { showError(error); return false; }
+    }
+    document.getElementById('print').addEventListener('click', () => {
+      if (ready()) window.print();
+    });
+    document.getElementById('download').addEventListener('click', async () => {
+      if (!ready()) return;
+      const button = document.getElementById('download');
+      button.disabled = true;
+      try {
+        const clone = document.documentElement.cloneNode(true);
+        const inputs = document.querySelectorAll('input, textarea');
+        clone.querySelectorAll('input, textarea').forEach((input, index) => {
+          if (input.tagName === 'TEXTAREA') input.textContent = inputs[index].value;
+          else input.setAttribute('value', inputs[index].value);
+        });
+        for (const image of clone.querySelectorAll('.header img')) {
+          if (image.src.startsWith('data:')) continue;
+          const response = await fetch(image.src);
+          if (!response.ok) throw new Error('Impossible d’intégrer les logos au HTML. Utilisez la version autonome fournie.');
+          const blob = await response.blob();
+          if (!blob.type.startsWith('image/')) throw new Error('Le fichier du logo n’est pas une image.');
+          image.src = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('Lecture du logo impossible.'));
+            reader.readAsDataURL(blob);
+          });
+        }
+        clone.querySelector('#download').removeAttribute('disabled');
+        const blob = new Blob(['<!doctype html>\n' + clone.outerHTML], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `echeancier-${field('reference').value.replace(/[^a-z0-9_-]/gi, '-') || 'reglement'}.html`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        output('status', 'HTML préparé avec les données et les logos intégrés. Conservez le fichier téléchargé.');
+      } catch (error) { showError(error); }
+      finally { button.disabled = false; }
+    });
+    if (document.querySelector('#scheduleFields .installment')) {
+      try { render(); } catch (error) { showError(error); }
+    }
+  </script>
+</body>
+</html>
