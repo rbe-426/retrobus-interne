@@ -138,7 +138,7 @@ export default function SupportSite() {
   );
 
   // Navigation state
-  const [activeSection, setActiveSection] = useState('tickets'); // 'tickets' | 'knowledge'
+  const [activeSection, setActiveSection] = useState('tickets');
 
   const {
     isOpen: isReportOpen, onOpen: onReportOpen, onClose: onReportClose
@@ -285,6 +285,7 @@ export default function SupportSite() {
         title: r.title,
         description: r.description,
         category: r.category || 'GENERAL',
+        details: r.details || {},
         priority: String(r.priority || 'NORMAL').toLowerCase() === 'normal' ? 'medium' : String(r.priority || 'medium').toLowerCase(),
         status: String(r.status || 'PENDING').toLowerCase()
           .replace('pending', 'open')
@@ -860,7 +861,8 @@ export default function SupportSite() {
     }
   }, [selectedReport]);
 
-  const activeReports = useMemo(() => reports.filter((r) => r.status !== 'archived'), [reports]);
+  const activeReports = useMemo(() => reports.filter((r) => r.status !== 'archived' &&
+    ((r.details?.source === 'INEO_RBE_GESTIONNAIRE') === (activeSection === 'ineo'))), [reports, activeSection]);
   const archivedReports = useMemo(() => reports.filter((r) => r.status === 'archived'), [reports]);
 
   
@@ -868,6 +870,7 @@ export default function SupportSite() {
   // Sections de navigation
   const sections = [
     { id: 'tickets', label: 'Tickets Support', icon: FiLifeBuoy, description: 'Gestion des tickets' },
+    { id: 'ineo', label: 'InéoRBE Gestionnaire', icon: FiLifeBuoy, description: 'Remontées du logiciel Windows (F1)' },
     ...(isAdminLike ? [{ id: 'archives', label: 'Archives des tickets', icon: FiBook, description: 'Tickets archivés (admin)' }] : []),
     { id: 'knowledge', label: 'Knowledge Base', icon: FiBook, description: 'Documentation & processus' }
   ];
@@ -877,10 +880,13 @@ export default function SupportSite() {
     <VStack spacing={6} align="stretch">
       <HStack justify="space-between">
         <VStack align="start" spacing={1}>
-          <Heading size="sm">Système de tickets</Heading>
-          <Text fontSize="sm" color="gray.600">Signalez et suivez les incidents et demandes</Text>
+          <Heading size="sm">{activeSection === 'ineo' ? 'InéoRBE Gestionnaire' : 'Système de tickets'}</Heading>
+          <Text fontSize="sm" color="gray.600">{activeSection === 'ineo' ? 'Bugs, suggestions et captures envoyés depuis le Gestionnaire Windows avec F1' : 'Signalez et suivez les incidents et demandes'}</Text>
         </VStack>
-        <Button leftIcon={<FiPlus />} colorScheme="red" onClick={onReportOpen}>Nouveau ticket</Button>
+        <HStack>
+          <Button leftIcon={<FiRefreshCw />} onClick={fetchReports}>Actualiser</Button>
+          {activeSection !== 'ineo' && <Button leftIcon={<FiPlus />} colorScheme="red" onClick={onReportOpen}>Nouveau ticket</Button>}
+        </HStack>
       </HStack>
 
       <SimpleGrid columns={{ base: 1, md: 4 }} spacing={4}>
@@ -896,7 +902,7 @@ export default function SupportSite() {
             <AlertIcon />
             <VStack align="start" spacing={1}>
               <Text fontWeight="bold" fontSize="sm">Aucun ticket</Text>
-              <Text fontSize="xs">Créez votre premier ticket.</Text>
+              <Text fontSize="xs">{activeSection === 'ineo' ? 'Appuyez sur F1 dans le Gestionnaire pour envoyer une remontée.' : 'Créez votre premier ticket.'}</Text>
             </VStack>
           </Alert>
         ) : (
@@ -1169,6 +1175,7 @@ export default function SupportSite() {
   const renderMainContent = () => {
     switch (activeSection) {
       case 'tickets':
+      case 'ineo':
         return <TicketsContent />;
       case 'archives':
         return <ArchivesContent />;
@@ -1266,6 +1273,24 @@ export default function SupportSite() {
                 <Box p={3} borderWidth="1px" borderRadius="md" bg="gray.50">
                   <Text whiteSpace="pre-line">{selectedReport.description || 'Aucune description.'}</Text>
                 </Box>
+
+                {selectedReport.details?.source === 'INEO_RBE_GESTIONNAIRE' && (
+                  <VStack align="stretch" spacing={3}>
+                    <Badge alignSelf="start">InéoRBE Gestionnaire · {({ bug: 'Bug', feature: 'Suggestion de modification', other: 'Autre demande' })[selectedReport.details.type] || 'Demande'}</Badge>
+                    <Text fontSize="sm">Page : {selectedReport.details.page} · Version : {selectedReport.details.version}</Text>
+                    {selectedReport.details.comment && <Box p={3} borderWidth="1px" borderRadius="md">
+                      <Text fontWeight="bold">Commentaire complémentaire</Text>
+                      <Text whiteSpace="pre-wrap">{selectedReport.details.comment}</Text>
+                    </Box>}
+                    {typeof selectedReport.details.screenshot === 'string' && selectedReport.details.screenshot.startsWith('data:image/png;base64,') ? (
+                      <Box>
+                        <Text fontWeight="bold" mb={2}>Capture de la page</Text>
+                        <Box as="img" src={selectedReport.details.screenshot} alt="Capture de la page du Gestionnaire lors du signalement" maxW="100%" borderWidth="1px" />
+                        <Button as="a" href={selectedReport.details.screenshot} download={`ineo-${selectedReport.id}.png`} size="sm" mt={2}>Télécharger la capture</Button>
+                      </Box>
+                    ) : <Text fontSize="sm" color="gray.500">Aucune capture jointe.</Text>}
+                  </VStack>
+                )}
 
                 <VStack align="stretch" spacing={2}>
                   <HStack justify="space-between">
