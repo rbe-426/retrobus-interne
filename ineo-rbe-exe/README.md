@@ -60,6 +60,8 @@ L'onglet **Config SAEIV** regroupe deux sous-onglets, dans une interface volonta
 
 ### Configuration annonces sonores
 
+**T-REX 26.12.011 / UC 26.12.005** — cohérence de la fenêtre des annonces : étapes numérotées (modèle général, ligne et sens, arrêts), arrêts listés dans l'ordre du parcours, état de chaque sens affiché. Le numéro de ligne et la destination se règlent uniquement au niveau de la ligne / du sens (les champs par arrêt, ignorés dès qu'une ligne existait, sont retirés) et alimentent aussi les annonces existantes en synthèse vocale. Un module hérité reste écoutable mais n'est modifiable qu'après avoir coché « Personnaliser » ou « Faire une exception ». Fermer une fenêtre avec des modifications non validées ou non enregistrées demande confirmation.
+
 Le **modèle général** contient les cinq compositions (avant, à l'arrêt, annonce de ligne, accueil, terminus). Les nouvelles lignes/sens le suivent automatiquement. Cocher **Personnaliser les annonces de cette ligne / ce sens** crée une composition indépendante ; décocher revient au modèle général. Les lignes enregistrées avec les anciennes versions restent personnalisées afin de conserver leur travail. Priorité : exception d'arrêt, puis ligne personnalisée, puis modèle général. **Valider** ferme l'éditeur ; **Enregistrer** dans la fenêtre principale des annonces sauvegarde l'ensemble du profil.
 
 La liste **Voix de test sur ce PC** de l'éditeur utilise les voix SAPI5 visibles par T-REX 32 bits et Claire SAPI4 lorsqu'elle est détectée. **Actualiser les voix du PC** recharge la liste. Ce choix ne concerne que la préécoute et n'est pas enregistré dans le profil UC. La préécoute s'exécute dans un processus séparé (T-REX 26.12.010) : une voix installée mais défaillante affiche une erreur au lieu de faire planter T-REX, et **Arrêter l'écoute** coupe la lecture immédiatement. **Tonalité** désigne le pitch (grave/aigu, 0 neutre) ; l'échelle historique d'un autre panneau vocal n'est pas nécessairement identique.
@@ -74,7 +76,7 @@ Dans **T-REX**, l'éditeur ouvre une fenêtre blanche d'assemblage de blocs pour
 
 - Modèle commun **avant l'arrêt** (texte « Prochain arrêt », pause de 300 ms, nom d'arrêt) ; module **à l'arrêt** désactivé initialement.
 - Blocs réordonnables : texte libre, nom d'arrêt, numéro de ligne, direction, info trafic, pause ou annonce existante.
-- Variables saisies manuellement par arrêt ; info trafic partagée par ligne. Personnalisation indépendante et copie entre arrêts similaires.
+- Nom d'arrêt prononcé saisi par arrêt ; numéro de ligne et destination saisis par ligne / sens ; info trafic partagée par ligne. Exception par arrêt indépendante et copie entre arrêts du même nom.
 - Préécoute avec les voix TTS installées ; vitesse et pitch par bloc parlé. Ces réglages ne transforment pas les fichiers audio.
 - Déclenchement par rayon GPS, une fois par arrêt et par course. « À l'arrêt » ne détecte pas l'immobilisation ; un rayon « avant » de 0 déclenche immédiatement.
 
@@ -119,7 +121,7 @@ Le script télécharge une fois, avec vérification de leur empreinte SHA-256, l
 
 Lancer `powershell -ExecutionPolicy Bypass -File .\start-local.ps1` pour compiler en Debug et ouvrir **T-REX - TEST LOCAL**, sans installation. `-BuildOnly` compile sans ouvrir de fenêtre.
 
-Ce banc d'essai ouvre l'éditeur d'annonces actuel avec une ligne fictive, sans authentification, appel API, recherche de mise à jour ni publication. Les sauvegardes sont conservées dans `%LOCALAPPDATA%\RetroBus-T-REX-Test`, séparément des profils installés. La préécoute utilise les voix du poste. Ce n'est pas encore une simulation de toute l'application ni le nouvel éditeur par sens.
+Ce banc d'essai ouvre l'éditeur d'annonces actuel avec une ligne fictive, sans authentification, appel API, recherche de mise à jour ni publication. Les sauvegardes sont conservées dans `%LOCALAPPDATA%\RetroBus-T-REX-Test`, séparément des profils installés. La préécoute utilise les voix du poste. La ligne fictive a deux arrêts dans chaque sens. Ce n'est pas une simulation de toute l'application.
 
 Pour la refonte en cours, tester localement et **attendre la validation explicite de l'utilisateur avant toute publication**.
 
