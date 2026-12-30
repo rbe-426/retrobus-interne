@@ -225,6 +225,7 @@ namespace IneoRbe.Desktop.Services
 
         private static void Run(string text, TtsNorm norm, int generation)
         {
+            if (generation != _generation) return;
             // Les annonces utilisent toujours le moteur Infovox installé sur l'UC (voix française Claire en priorité) ;
             // le Gestionnaire ne choisit plus de voix. Sans Infovox, on retombe sur le réglage reçu.
             var infovox = FindInfovoxVoice();

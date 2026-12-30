@@ -426,6 +426,15 @@ namespace IneoRbe.Desktop.Services
         {
             var modules = _config.AnnouncementModules;
             if (_routeNext < 0 || _routeNext >= route.Stops.Count) return;
+            // La console peut être recalée après un arrêt manqué : reprendre au point atteint.
+            for (var candidate = _routeNext + 1; candidate < route.Stops.Count; candidate++)
+            {
+                var point = route.Stops[candidate];
+                var setting = modules.Find(route.Line, point.City, point.Label, point.Lat, point.Lng);
+                var arrivalSetting = setting == null ? null : modules.Sequence(setting, true);
+                var radius = arrivalSetting != null && arrivalSetting.Enabled ? arrivalSetting.DistanceMeters : ArriveMeters;
+                if (DistanceMeters(latitude, longitude, point.Lat, point.Lng) <= radius) { _routeNext = candidate; break; }
+            }
             var index = _routeNext;
             var stop = route.Stops[index];
             var configured = modules.Find(route.Line, stop.City, stop.Label, stop.Lat, stop.Lng);
@@ -441,7 +450,7 @@ namespace IneoRbe.Desktop.Services
             }
             var before = modules.Sequence(configured, false);
             var arrival = modules.Sequence(configured, true);
-            if (before.Enabled && distance <= before.DistanceMeters && _moduleBefore.Add(index)) QueueSequence(before, configured);
+            if (before.Enabled && (before.DistanceMeters == 0 || distance <= before.DistanceMeters) && _moduleBefore.Add(index)) QueueSequence(before, configured);
             if (distance <= (arrival.Enabled ? arrival.DistanceMeters : ArriveMeters))
             {
                 if (arrival.Enabled && _moduleArrival.Add(index)) QueueSequence(arrival, configured);
@@ -461,7 +470,13 @@ namespace IneoRbe.Desktop.Services
                 {
                     var existing = _config.Announcements.FirstOrDefault(a => a.Id == block.AnnouncementId);
                     if (existing == null) { SetStatus("Bloc : annonce existante introuvable."); continue; }
-                    if (!string.IsNullOrEmpty(existing.SoundFile)) { Enqueue(SaeivStore.ResolvePath(SaeivStore.SoundsFolder, existing.SoundFile)); continue; }
+                    if (!string.IsNullOrEmpty(existing.SoundFile))
+                    {
+                        var path = SaeivStore.ResolvePath(SaeivStore.SoundsFolder, existing.SoundFile);
+                        if (path == null || !File.Exists(path)) SetStatus("Bloc : fichier audio introuvable.");
+                        else Enqueue(path);
+                        continue;
+                    }
                     text = TtsEngine.Fill(existing.Text, stop.LineText, stop.DirectionText, stop.StopText, "", stop.City);
                 }
                 if (string.IsNullOrWhiteSpace(text)) continue;

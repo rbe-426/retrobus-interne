@@ -60,6 +60,18 @@ L'onglet **Config SAEIV** regroupe deux sous-onglets, dans une interface volonta
 
 ### Configuration annonces sonores
 
+Dans **T-REX**, l'éditeur ouvre une fenêtre blanche d'assemblage de blocs pour chaque arrêt de chaque ligne :
+
+- Modèle commun **avant l'arrêt** (texte « Prochain arrêt », pause de 300 ms, nom d'arrêt) ; module **à l'arrêt** désactivé initialement.
+- Blocs réordonnables : texte libre, nom d'arrêt, numéro de ligne, direction, info trafic, pause ou annonce existante.
+- Variables saisies manuellement par arrêt ; info trafic partagée par ligne. Personnalisation indépendante et copie entre arrêts similaires.
+- Préécoute avec les voix TTS installées ; vitesse et pitch par bloc parlé. Ces réglages ne transforment pas les fichiers audio.
+- Déclenchement par rayon GPS, une fois par arrêt et par course. « À l'arrêt » ne détecte pas l'immobilisation ; un rayon « avant » de 0 déclenche immédiatement.
+
+Les modules sont **désactivés par défaut** pour préserver les profils existants. Les anciennes annonces restent dans la bibliothèque. Enregistrer conserve le profil local ; **Publier la révision** transmet les modules aux UC. Le serveur doit prendre en charge `announcementModules` (vérification préalable via `/ineo/content-capabilities`) et les UC doivent disposer du nouveau lecteur. Déployer l'API et le logiciel UC avant d'activer les modules en exploitation.
+
+Fonctionnement des annonces classiques :
+
 - Une annonce = un nom, un fichier son (`wav`, `mp3`, `wma`, 50 Mo max), un point GPS (latitude / longitude) et une variable de déclenchement :
   - **Position GPS** : l'annonce se diffuse quand le bus entre dans le rayon du point ;
   - **Pré-annonce** : l'annonce se diffuse X mètres avant le point.

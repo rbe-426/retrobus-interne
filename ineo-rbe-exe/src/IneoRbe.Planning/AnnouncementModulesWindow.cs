@@ -140,6 +140,9 @@ namespace IneoRbe.Planning
         private readonly MediaPlayer _player = new MediaPlayer();
         private readonly System.Windows.Threading.DispatcherTimer _pause = new System.Windows.Threading.DispatcherTimer();
         private int _previewGeneration;
+        private EventHandler _pauseHandler;
+        private EventHandler _endedHandler;
+        private EventHandler<ExceptionEventArgs> _failedHandler;
 
         public AnnouncementBlocksWindow(Window owner, SaeivConfig config, AnnouncementModules modules, StopAnnouncement stop, bool template)
         {
@@ -165,7 +168,7 @@ namespace IneoRbe.Planning
             DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
             var body = new StackPanel();
             body.Children.Add(Ui.Title(Title));
-            body.Children.Add(Ui.Text("Chaque bloc est une lecture distincte. Vitesse : 50–150 %. Pitch : -10 à +10 (0 = normal). À l'arrêt = entrée dans le rayon GPS, pas détection d'immobilisation.", 12, false, Ui.Muted));
+            body.Children.Add(Ui.Text("Chaque bloc est une lecture distincte. Vitesse : 50–150 %. Pitch : -10 à +10 (0 = normal). Avant : rayon 0 = immédiatement. À l'arrêt = entrée dans le rayon GPS, pas détection d'immobilisation. Vitesse et pitch ne modifient pas les fichiers audio existants.", 12, false, Ui.Muted));
             if (!template)
             {
                 AddText(body, "Nom d'arrêt prononcé (saisie manuelle)", _draft.StopText, t => _draft.StopText = t);
@@ -217,6 +220,9 @@ namespace IneoRbe.Planning
         private bool Validate()
         {
             if (_checks.Select(c => c()).ToList().Any(ok => !ok)) { Ui.Error("Corrigez les valeurs numériques en rouge."); return false; }
+            foreach (var sequence in new[] { _draft.Before, _draft.Arrival })
+                if (sequence.Blocks.Any(b => b.Kind == "EXISTING" && !_config.Announcements.Any(a => a.Id == b.AnnouncementId)))
+                { Ui.Error("Choisissez une annonce pour chaque bloc « Annonce existante »."); return false; }
             return true;
         }
 
@@ -277,6 +283,10 @@ namespace IneoRbe.Planning
         private void StopPreview()
         {
             _previewGeneration++; _previewing = false; _pause.Stop(); _player.Stop(); TtsEngine.Cancel();
+            if (_pauseHandler != null) _pause.Tick -= _pauseHandler;
+            if (_endedHandler != null) _player.MediaEnded -= _endedHandler;
+            if (_failedHandler != null) _player.MediaFailed -= _failedHandler;
+            _pauseHandler = null; _endedHandler = null; _failedHandler = null;
         }
 
         private void Preview(AnnouncementSequence sequence)
@@ -296,6 +306,7 @@ namespace IneoRbe.Planning
                 {
                     EventHandler tick = null;
                     tick = (s, e) => { _pause.Stop(); _pause.Tick -= tick; play(index + 1); };
+                    _pauseHandler = tick;
                     _pause.Tick += tick; _pause.Interval = TimeSpan.FromMilliseconds(Math.Max(1, block.PauseMs)); _pause.Start(); return;
                 }
                 var text = _modules.Text(block, _draft);
@@ -311,7 +322,11 @@ namespace IneoRbe.Planning
                         EventHandler<ExceptionEventArgs> error = null;
                         ended = (s, e) => { _player.MediaEnded -= ended; _player.MediaFailed -= error; play(index + 1); };
                         error = (s, e) => { _player.MediaEnded -= ended; _player.MediaFailed -= error; failed("Lecture audio impossible : " + e.ErrorException.Message); };
-                        _player.MediaEnded += ended; _player.MediaFailed += error; _player.Open(new Uri(path)); _player.Play(); return;
+                        _endedHandler = ended; _failedHandler = error;
+                        _player.MediaEnded += ended; _player.MediaFailed += error;
+                        try { _player.Open(new Uri(path)); _player.Play(); }
+                        catch (Exception exception) { failed("Lecture audio impossible : " + exception.Message); }
+                        return;
                     }
                     text = TtsEngine.Fill(announcement.Text, _draft.LineText, _draft.DirectionText, _draft.StopText, "", _draft.City);
                 }

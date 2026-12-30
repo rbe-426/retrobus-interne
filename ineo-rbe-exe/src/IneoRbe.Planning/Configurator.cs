@@ -699,6 +699,12 @@ namespace IneoRbe.Planning
             Ui.Run(Dispatcher, () =>
             {
                 Api.Refresh();
+                if (_config.AnnouncementModules.Enabled || _config.AnnouncementModules.Stops.Count > 0)
+                {
+                    var capabilities = Api.Get("/ineo/content-capabilities");
+                    if (Json.Num(capabilities, "announcementModules") != 1)
+                        throw new InvalidOperationException("Le serveur doit être mis à jour pour publier les modules d'annonces. Le profil local est conservé.");
+                }
                 var lines = new List<object>();
                 foreach (var line in Data.List("/ineo/lines", "lines"))
                 {
