@@ -68,7 +68,7 @@ namespace IneoRbe.Desktop.Services
         private void OnDeserializing(StreamingContext context) { SetDefaults(); }
 
         [OnDeserialized]
-        private void OnDeserialized(StreamingContext context) { if (Texts == null) Texts = new TtsTexts(); }
+        private void OnDeserialized(StreamingContext context) { if (Texts == null) Texts = new TtsTexts(); if (Modules == null) Modules = new List<StopSpeechModule>(); }
 
         private void SetDefaults()
         {
@@ -79,6 +79,7 @@ namespace IneoRbe.Desktop.Services
             Volume = 100;
             PreAnnounceMeters = 150;
             Texts = new TtsTexts();
+            Modules = new List<StopSpeechModule>();
         }
 
         [DataMember(Name = "enabled")] public bool Enabled { get; set; }
@@ -90,6 +91,67 @@ namespace IneoRbe.Desktop.Services
         [DataMember(Name = "volume")] public int Volume { get; set; }
         [DataMember(Name = "preAnnounceMeters")] public int PreAnnounceMeters { get; set; }
         [DataMember(Name = "texts")] public TtsTexts Texts { get; set; }
+        [DataMember(Name = "pitch")] public int Pitch { get; set; }
+        [DataMember(Name = "modules")] public List<StopSpeechModule> Modules { get; set; }
+    }
+
+    [DataContract]
+    public sealed class SpeechBlock
+    {
+        [DataMember(Name = "kind")] public string Kind { get; set; }
+        [DataMember(Name = "text")] public string Text { get; set; }
+        [DataMember(Name = "pauseMs")] public int PauseMs { get; set; }
+        [DataMember(Name = "rate")] public int Rate { get; set; }
+        [DataMember(Name = "pitch")] public int Pitch { get; set; }
+        public SpeechBlock() { Kind = "TEXT"; Text = ""; Rate = 100; PauseMs = 500; }
+    }
+
+    [DataContract]
+    public sealed class StopSpeechBinding
+    {
+        [DataMember(Name = "line")] public string Line { get; set; }
+        [DataMember(Name = "city")] public string City { get; set; }
+        [DataMember(Name = "stop")] public string Stop { get; set; }
+    }
+
+    [DataContract]
+    public sealed class StopSpeechModule
+    {
+        [DataMember(Name = "id")] public string Id { get; set; }
+        [DataMember(Name = "name")] public string Name { get; set; }
+        [DataMember(Name = "bindings")] public List<StopSpeechBinding> Bindings { get; set; }
+        [DataMember(Name = "beforeEnabled")] public bool BeforeEnabled { get; set; }
+        [DataMember(Name = "arrivalEnabled")] public bool ArrivalEnabled { get; set; }
+        [DataMember(Name = "before")] public List<SpeechBlock> Before { get; set; }
+        [DataMember(Name = "arrival")] public List<SpeechBlock> Arrival { get; set; }
+        public StopSpeechModule()
+        {
+            Id = System.Guid.NewGuid().ToString("N"); Name = "Nouveau modèle";
+            Bindings = new List<StopSpeechBinding>(); BeforeEnabled = true;
+            Before = new List<SpeechBlock> { new SpeechBlock { Text = "Prochain arrêt :" }, new SpeechBlock { Kind = "STOP" } };
+            Arrival = new List<SpeechBlock>();
+        }
+        public static bool Same(string a, string b)
+        {
+            return string.Equals((a ?? "").Trim(), (b ?? "").Trim(), System.StringComparison.OrdinalIgnoreCase);
+        }
+        public bool Matches(string line, string city, string stop)
+        {
+            return Bindings != null && Bindings.Exists(b => Same(b.Line, line) && Same(b.City, city) && Same(b.Stop, stop));
+        }
+        public List<SpeechBlock> Resolve(bool arrival, string line, string direction, string stop, string traffic)
+        {
+            var result = new List<SpeechBlock>();
+            if (arrival ? !ArrivalEnabled : !BeforeEnabled) return result;
+            foreach (var block in (arrival ? Arrival : Before) ?? new List<SpeechBlock>())
+            {
+                var text = block.Kind == "LINE" ? line : block.Kind == "DIRECTION" ? direction :
+                    block.Kind == "STOP" ? stop : block.Kind == "TRAFFIC" ? traffic : block.Text;
+                if (block.Kind != "PAUSE" && string.IsNullOrWhiteSpace(text)) continue;
+                result.Add(new SpeechBlock { Kind = block.Kind, Text = text, PauseMs = block.PauseMs, Rate = block.Rate, Pitch = block.Pitch });
+            }
+            return result;
+        }
     }
 
     public static class SlideType
