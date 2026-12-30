@@ -1,11 +1,10 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("Inéo RétroBus Gestionnaire")]
-[assembly: AssemblyDescription("Gestionnaire Inéo RétroBus (planification, ressources, SAEIV)")]
-[assembly: AssemblyCompany("RétroBus Essonne")]
-[assembly: AssemblyProduct("Inéo RétroBus Gestionnaire")]
+[assembly: AssemblyTitle("RÃ©troBus T-REX")]
+[assembly: AssemblyDescription("ouTils des ResponsabilitÃ©s d'EXploitation")]
+[assembly: AssemblyCompany("RÃ©troBus Essonne")]
+[assembly: AssemblyProduct("RÃ©troBus T-REX")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("26.12.1.0")]
-[assembly: AssemblyFileVersion("26.12.1.0")]
-
+[assembly: AssemblyVersion("26.12.2.0")]
+[assembly: AssemblyFileVersion("26.12.2.0")]

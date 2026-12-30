@@ -15,7 +15,7 @@ namespace IneoRbe.Planning
         public AssistanceWindow(Window owner, string page, string version)
         {
             Owner = owner;
-            Title = "Assistance - InéoRBE Gestionnaire";
+            Title = "Assistance - " + Ui.AppName;
             Width = 720; Height = 760; MinWidth = 540; MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             FontFamily = owner.FontFamily;

@@ -80,15 +80,15 @@ namespace IneoRbe.Planning
 
         public MaintenanceLockWindow()
         {
-            Title = "Inéo RétroBus Gestionnaire";
+            Title = Ui.AppName;
             Width = 520; Height = 340;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = Ui.Carbon; Topmost = true; FontFamily = new FontFamily("Tahoma");
             var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) };
-            stack.Children.Add(new Image { Source = AppImages.Load("splash-logo.png"), Stretch = Stretch.Uniform, Height = 90, Margin = new Thickness(0, 0, 0, 16) });
+            stack.Children.Add(Ui.Branding());
             stack.Children.Add(new TextBlock { Text = "Une opération de mise à jour est en cours.", Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
-            stack.Children.Add(new TextBlock { Text = "L'application InéoRBE Gestionnaire est indisponible le temps des travaux.", Foreground = Ui.Brush("#C5CED6"), FontSize = 12, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
+            stack.Children.Add(new TextBlock { Text = "L'application " + Ui.AppName + " est indisponible le temps des travaux.", Foreground = Ui.Brush("#C5CED6"), FontSize = 12, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
             stack.Children.Add(new TextBlock { Text = "CONTOURNEMENT --> MODE PAPIER", Foreground = Ui.Brush("#FFB4C8"), FontSize = 14, FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 18, 0, 0) });
             stack.Children.Add(_status);
             var close = Ui.Button("Fermer", (s, e) => Close());
@@ -149,7 +149,7 @@ namespace IneoRbe.Planning
         public SplashWindow(bool loadData, UpdateDescriptor pending)
         {
             _loadData = loadData;
-            Title = "Inéo RétroBus Gestionnaire";
+            Title = Ui.AppName;
             Width = 440; Height = 260;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -159,7 +159,8 @@ namespace IneoRbe.Planning
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var logo = new Image { Source = AppImages.Load("splash-logo.png"), Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 0, 8) };
+            var logo = Ui.Branding();
+            logo.Margin = new Thickness(0, 0, 0, 8);
             grid.Children.Add(logo);
             if (pending != null)
             {
@@ -233,13 +234,13 @@ namespace IneoRbe.Planning
 
         public LoginWindow()
         {
-            Title = "Inéo RétroBus Gestionnaire – Connexion";
+            Title = Ui.AppName + " – Connexion";
             Width = 380; SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Tahoma");
             _login = Ui.Button("Se connecter", (s, e) => Submit(), true);
             _login.IsDefault = true;
-            var header = new Border { Background = Ui.Carbon, Padding = new Thickness(14), Child = new Image { Source = AppImages.Load("logo.png"), Height = 40, HorizontalAlignment = HorizontalAlignment.Left } };
+            var header = new Border { Background = Ui.Carbon, Padding = new Thickness(14), Child = Ui.Branding() };
             var form = new StackPanel { Margin = new Thickness(20) };
             form.Children.Add(Ui.Text("Connectez-vous avec votre compte URBEX.", 12));
             form.Children.Add(new TextBlock { Text = "Identifiant", Margin = new Thickness(0, 12, 0, 0) });

@@ -9,7 +9,7 @@ $root = Split-Path -Parent $PSCommandPath
 if ($Product -eq 'MAINTENANCE') {
   $projectName = 'IneoRbe.Maintenance'; $issName = 'IneoRbeMaintenance.iss'; $setupName = 'InéoRétroBus-Maintenance-Setup.exe'
 } elseif ($Product -eq 'PLANNING') {
-  $projectName = 'IneoRbe.Planning'; $issName = 'IneoRbePlanning.iss'; $setupName = 'InéoRétroBus-Planification-Setup.exe'
+  $projectName = 'IneoRbe.Planning'; $issName = 'IneoRbePlanning.iss'; $setupName = 'RetroBus-T-REX-Setup.exe'
 } else {
   $projectName = 'IneoRbe.Desktop'; $issName = 'IneoRbe.iss'; $setupName = 'InéoRétroBus-Setup.exe'
 }

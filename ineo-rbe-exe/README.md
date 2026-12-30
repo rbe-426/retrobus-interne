@@ -4,6 +4,12 @@ Application Windows embarquée destinée aux ordinateurs installés dans les bus
 
 ## Compatibilité et fonctionnement
 
+### RétroBus T-REX (26.12.002)
+
+Le Gestionnaire Windows devient **RétroBus T-REX**, « ouTils des Responsabilités d'EXploitation ». Les écrans de démarrage et de connexion, les titres, l'installateur et les raccourcis portent ce nom. L'installateur est `artifacts/RetroBus-T-REX-Setup.exe` (`build-installer.ps1 -Product PLANNING`).
+
+Le produit de mise à jour `PLANNING`, l'AppId, l'exécutable et les dossiers de données/installation restent inchangés afin de mettre à jour les postes existants sans perdre leur configuration. URBEX et l'onglet RétroSupport conservent leur nom actuel. L'assistance F1 reste disponible.
+
 ### Gestionnaire : assistance F1 (26.12.001)
 
 **F1** ou **Assistance (F1)** capture la page du Gestionnaire et ouvre un formulaire : bug, suggestion ou autre demande, titre, description et commentaire. La capture peut être décochée avant l'envoi volontaire vers **URBEX > RétroSupport > InéoRBE Gestionnaire**.

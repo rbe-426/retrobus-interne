@@ -21,7 +21,7 @@ namespace IneoRbe.Planning
 
         public MainWindow(string updateNotice, UpdateDescriptor pendingUpdate)
         {
-            Title = "Inéo RétroBus Gestionnaire";
+            Title = Ui.AppName;
             Width = 1180; Height = 740; MinWidth = 900; MinHeight = 560;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Tahoma");
@@ -29,7 +29,9 @@ namespace IneoRbe.Planning
             var root = new DockPanel();
 
             var header = new Grid { Background = Ui.Carbon, Height = 56 };
-            header.Children.Add(new Image { Source = AppImages.Load("logo.png"), Height = 40, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(12, 0, 0, 0) });
+            var branding = Ui.Branding();
+            branding.Margin = new Thickness(12, 0, 0, 0);
+            header.Children.Add(branding);
             header.Children.Add(new Image { Source = AppImages.Load("header-logo-right.png"), Height = 40, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 12, 0) });
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);

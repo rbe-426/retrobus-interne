@@ -63,7 +63,7 @@ namespace IneoRbe.Planning
             new[] { "/ineo/maintenance-pcs", "PC maintenance" }, new[] { "/ineo/uc-devices", "UC détectés" },
             new[] { "/ineo/content-revisions", "Révisions de contenu" },
             new[] { "/ineo/desktop-releases?product=UC", "Installateur UC" }, new[] { "/ineo/desktop-releases?product=MAINTENANCE", "Installateur Maintenance" },
-            new[] { "/ineo/desktop-releases?product=PLANNING", "Installateur Gestionnaire" },
+            new[] { "/ineo/desktop-releases?product=PLANNING", "Installateur RétroBus T-REX" },
         };
 
         private static readonly TimeSpan CacheFresh = TimeSpan.FromMinutes(2);

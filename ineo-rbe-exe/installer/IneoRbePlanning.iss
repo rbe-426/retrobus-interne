@@ -1,5 +1,5 @@
 ﻿; Installateur Inéo RétroBus Planification (PC de l'exploitation) — Inno Setup 5.6.1, compatible Windows XP SP3.
-#define AppName "Inéo RétroBus Planification"
+#define AppName "RétroBus T-REX"
 #define AppVersion GetFileVersion("..\src\IneoRbe.Planning\bin\" + Configuration + "\IneoRbe.Planning.exe")
 #define AppPublisher "RétroBus Essonne"
 #define AppExeName "IneoRbe.Planning.exe"
@@ -12,7 +12,7 @@ AppPublisher={#AppPublisher}
 DefaultDirName={pf}\RetroBus Essonne\Inéo RétroBus Planification
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-OutputBaseFilename=InéoRétroBus-Planification-Setup
+OutputBaseFilename=RetroBus-T-REX-Setup
 Compression=lzma
 SolidCompression=yes
 PrivilegesRequired=admin
@@ -31,6 +31,12 @@ Name: "{commonappdata}\IneoRbePlanning"; Permissions: users-modify
 Source: "..\src\IneoRbe.Planning\bin\{#Configuration}\IneoRbe.Planning.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\src\IneoRbe.Planning\bin\{#Configuration}\IneoRbe.Planning.exe.config"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\src\IneoRbe.Planning\bin\{#Configuration}\BouncyCastle.Crypto.dll"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+Type: files; Name: "{commondesktop}\Inéo RétroBus Planification.lnk"
+Type: files; Name: "{commondesktop}\Inéo RétroBus Gestionnaire.lnk"
+Type: files; Name: "{group}\Inéo RétroBus Planification.lnk"
+Type: files; Name: "{group}\Inéo RétroBus Gestionnaire.lnk"
 
 [Icons]
 Name: "{commondesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"
@@ -55,7 +61,7 @@ function InitializeSetup(): Boolean;
 begin
   Result := DotNet4Installed();
   if not Result then
-    MsgBox('Inéo RétroBus Planification nécessite le Microsoft .NET Framework 4.0 (ou plus récent), qui n''est pas installé sur ce PC.' + #13#10#13#10 +
+    MsgBox('RétroBus T-REX nécessite le Microsoft .NET Framework 4.0 (ou plus récent), qui n''est pas installé sur ce PC.' + #13#10#13#10 +
            'Installez-le (gratuit, compatible Windows XP SP3), puis relancez cet installateur.',
            mbError, MB_OK);
 end;

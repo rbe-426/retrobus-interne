@@ -9,6 +9,16 @@ namespace IneoRbe.Planning
 {
     public static class Ui
     {
+        public const string AppName = "RétroBus T-REX";
+        public const string AppDescription = "ouTils des Responsabilités d'EXploitation";
+
+        public static StackPanel Branding()
+        {
+            var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            panel.Children.Add(Text(AppName, 24, true, Brushes.White));
+            panel.Children.Add(Text(AppDescription, 12, false, Brushes.White));
+            return panel;
+        }
         public static readonly Brush Carbon = Brush("#0F172A");
         public static readonly Brush Red = Brush("#9F063A");
         public static readonly Brush Panel = Brush("#F1F5F9");
@@ -41,12 +51,12 @@ namespace IneoRbe.Planning
 
         public static void Error(string message)
         {
-            IneoRbe.Desktop.Services.BrandDialog.Show(IneoRbe.Desktop.Services.BrandDialog.ActiveWindow(), "Inéo RétroBus Gestionnaire", message, false);
+            IneoRbe.Desktop.Services.BrandDialog.Show(IneoRbe.Desktop.Services.BrandDialog.ActiveWindow(), AppName, message, false);
         }
 
         public static bool Confirm(string message)
         {
-            return IneoRbe.Desktop.Services.BrandDialog.Show(IneoRbe.Desktop.Services.BrandDialog.ActiveWindow(), "Inéo RétroBus Gestionnaire", message, true);
+            return IneoRbe.Desktop.Services.BrandDialog.Show(IneoRbe.Desktop.Services.BrandDialog.ActiveWindow(), AppName, message, true);
         }
 
         public static Button Button(string text, RoutedEventHandler click, bool primary = false)
