@@ -103,6 +103,10 @@ Le script télécharge une fois, avec vérification de leur empreinte SHA-256, l
 
 ## Publier une mise à jour
 
+Pour **T-REX**, chaque livraison comprend systématiquement la compilation, la publication de l'installateur `PLANNING` sur le serveur et la mise à jour de l'artifact partagé. Une compilation seule n'est pas une publication. Vérifier la détection depuis la version précédente, le téléchargement et son SHA-256. Si une dépendance API ou UC change, la livrer également avant l'activation de la fonctionnalité.
+
+La révision **T-REX 26.12.003** ajoute les modules d'annonces par blocs ; le lecteur embarqué correspondant est **UC 26.12.001**.
+
 1. Incrémenter `AssemblyVersion` et `AssemblyFileVersion` dans `src\IneoRbe.Desktop\Properties\AssemblyInfo.cs`.
 2. Compiler l'installateur (voir ci-dessus).
 3. Dans l'URBEX : **Inéo RétroBus > Logiciel > Installateur UC**, importer le fichier avec son numéro de version (et des notes facultatives).
