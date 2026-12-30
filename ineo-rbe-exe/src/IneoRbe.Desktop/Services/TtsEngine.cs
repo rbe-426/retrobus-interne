@@ -207,7 +207,7 @@ namespace IneoRbe.Desktop.Services
                         {
                             if (generation != _generation) { try { process.Kill(); } catch (Exception) { } }
                             // Le processus n'écrit qu'un court message d'erreur : attendre sa fin avant de le lire ne peut pas le bloquer.
-                            if (!process.WaitForExit(Math.Max(60000, (int)MaxDurationMs(text) + 10000))) { try { process.Kill(); } catch (Exception) { } error = "Le moteur vocal ne répond pas."; }
+                            if (!process.WaitForExit((int)MaxDurationMs(text) + 10000)) { try { process.Kill(); } catch (Exception) { } error = "Le moteur vocal ne répond pas."; }
                             else if (process.ExitCode != 0)
                             {
                                 var output = process.StandardOutput.ReadToEnd().Trim();
@@ -225,9 +225,14 @@ namespace IneoRbe.Desktop.Services
             thread.Start();
         }
 
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern uint SetErrorMode(uint mode);
+
         // Point d'entrée du processus de lecture ; retourne le code de sortie.
         public static int RunChild(string[] args)
         {
+            // Un moteur vocal qui plante doit terminer ce processus tout de suite, sans boîte « a cessé de fonctionner » qui le retiendrait.
+            try { SetErrorMode(0x0001 | 0x0002); } catch (Exception) { }
             try
             {
                 Func<string, string> unb64 = s => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(s));
