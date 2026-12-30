@@ -60,6 +60,10 @@ L'onglet **Config SAEIV** regroupe deux sous-onglets, dans une interface volonta
 
 ### Configuration annonces sonores
 
+**T-REX 26.12.005 / UC 26.12.002** : choisir la ligne puis le sens **ALLER / RETOUR**, puis **Configurer les annonces de la ligne et du sens**. Chaque sens conserve ses blocs avant l'arrêt, à l'arrêt, annonce de ligne au début de course, accueil voyageurs et terminus. Le numéro de ligne prononcé et la destination sont saisis une fois par sens ; l'info trafic reste commune à la ligne. Les arrêts héritent des blocs de leur sens, avec personnalisation possible.
+
+Les déclenchements restent ceux du lecteur : GPS avant/à l'arrêt, début de course et arrivée au terminus. L'accueil s'enchaîne après l'annonce à l'arrêt avec le même rayon GPS ; aucun signal d'ouverture de porte n'est utilisé. Aucune pause supplémentaire n'est insérée entre les blocs : ajouter un bloc pause uniquement lorsque souhaité. Mettre à jour l'API et l'UC avant de publier un profil utilisant les modèles par sens.
+
 Dans **T-REX**, l'éditeur ouvre une fenêtre blanche d'assemblage de blocs pour chaque arrêt de chaque ligne :
 
 - Modèle commun **avant l'arrêt** (texte « Prochain arrêt », pause de 300 ms, nom d'arrêt) ; module **à l'arrêt** désactivé initialement.
@@ -102,6 +106,16 @@ powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 Le script télécharge une fois, avec vérification de leur empreinte SHA-256, les assemblies de référence .NET 4.0 (`.refs\`) et BouncyCastle (`lib\`). Compiler contre les assemblies 4.0 garantit qu'aucune API plus récente que XP n'est utilisée. Il affiche à la fin la version et l'empreinte de l'installateur, créé dans `artifacts\InéoRétroBus-Setup.exe`.
 
 ## Publier une mise à jour
+
+**T-REX 26.12.004** conserve le fonctionnement normal du Gestionnaire et ajoute le banc d'essai des annonces via `/local`. Ce banc d'essai limité n'est pas un environnement local complet ; la refonte des annonces par sens et par type n'est pas incluse.
+
+### Essai local avant publication
+
+Lancer `powershell -ExecutionPolicy Bypass -File .\start-local.ps1` pour compiler en Debug et ouvrir **T-REX - TEST LOCAL**, sans installation. `-BuildOnly` compile sans ouvrir de fenêtre.
+
+Ce banc d'essai ouvre l'éditeur d'annonces actuel avec une ligne fictive, sans authentification, appel API, recherche de mise à jour ni publication. Les sauvegardes sont conservées dans `%LOCALAPPDATA%\RetroBus-T-REX-Test`, séparément des profils installés. La préécoute utilise les voix du poste. Ce n'est pas encore une simulation de toute l'application ni le nouvel éditeur par sens.
+
+Pour la refonte en cours, tester localement et **attendre la validation explicite de l'utilisateur avant toute publication**.
 
 Pour **T-REX**, chaque livraison comprend systématiquement la compilation, la publication de l'installateur `PLANNING` sur le serveur et la mise à jour de l'artifact partagé. Une compilation seule n'est pas une publication. Vérifier la détection depuis la version précédente, le téléchargement et son SHA-256. Si une dépendance API ou UC change, la livrer également avant l'activation de la fonctionnalité.
 

@@ -6,6 +6,11 @@ cd "D:\Dev\RETROBUS_ESSONNE\interne\api"
 npx prisma migrate deploy
 
 ---- DEV / LANCEMENT ----
+ 
+# T-REX : essai local des annonces, sans installation ni publication
+cd D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe
+.\start-local.ps1
+
 cd "D:\Dev\RETROBUS_ESSONNE\interne\api"
 npm run dev
 

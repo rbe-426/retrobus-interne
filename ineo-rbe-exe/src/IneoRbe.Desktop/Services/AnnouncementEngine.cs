@@ -426,18 +426,26 @@ namespace IneoRbe.Desktop.Services
         {
             var modules = _config.AnnouncementModules;
             if (_routeNext < 0 || _routeNext >= route.Stops.Count) return;
+            var line = modules.Lines.FirstOrDefault(l => l.Line == route.Line && l.Direction == route.Direction);
+            if (!_routeIntro && line != null)
+            {
+                _routeIntro = true;
+                var first = route.Stops[_routeNext];
+                var introStop = new StopAnnouncement { Line = route.Line, Direction = route.Direction, StopText = PlaceOf(first), City = CityOf(first), LineText = line.LineText, DirectionText = line.Destination };
+                if (line.Intro.Enabled) QueueSequence(line.Intro, introStop);
+            }
             // La console peut être recalée après un arrêt manqué : reprendre au point atteint.
             for (var candidate = _routeNext + 1; candidate < route.Stops.Count; candidate++)
             {
                 var point = route.Stops[candidate];
-                var setting = modules.Find(route.Line, point.City, point.Label, point.Lat, point.Lng);
+                var setting = modules.Find(route.Line, point.City, point.Label, point.Lat, point.Lng, route.Direction);
                 var arrivalSetting = setting == null ? null : modules.Sequence(setting, true);
                 var radius = arrivalSetting != null && arrivalSetting.Enabled ? arrivalSetting.DistanceMeters : ArriveMeters;
                 if (DistanceMeters(latitude, longitude, point.Lat, point.Lng) <= radius) { _routeNext = candidate; break; }
             }
             var index = _routeNext;
             var stop = route.Stops[index];
-            var configured = modules.Find(route.Line, stop.City, stop.Label, stop.Lat, stop.Lng);
+            var configured = modules.Find(route.Line, stop.City, stop.Label, stop.Lat, stop.Lng, route.Direction);
             var distance = DistanceMeters(latitude, longitude, stop.Lat, stop.Lng);
             if (configured == null)
             {
@@ -446,6 +454,7 @@ namespace IneoRbe.Desktop.Services
                 if (distance <= Math.Max(80, norm.PreAnnounceMeters) && _moduleBefore.Add(index))
                     Speak(TtsEngine.Fill(norm.Texts.NextStop, route.Line, route.Destination, PlaceOf(stop), "", CityOf(stop)));
                 if (distance <= ArriveMeters) _routeNext++;
+                PlayNext();
                 return;
             }
             var before = modules.Sequence(configured, false);
@@ -454,6 +463,8 @@ namespace IneoRbe.Desktop.Services
             if (distance <= (arrival.Enabled ? arrival.DistanceMeters : ArriveMeters))
             {
                 if (arrival.Enabled && _moduleArrival.Add(index)) QueueSequence(arrival, configured);
+                if (line != null && line.Welcome.Enabled) QueueSequence(line.Welcome, configured);
+                if (index == route.Stops.Count - 1 && line != null && line.Terminus.Enabled) QueueSequence(line.Terminus, configured);
                 _routeNext++;
             }
             PlayNext();

@@ -17,6 +17,7 @@ namespace IneoRbe.Planning
         private readonly SaeivConfig _config;
         private readonly ListBox _stops = new ListBox { MinHeight = 250 };
         private readonly ComboBox _lines = new ComboBox { MinWidth = 200 };
+        private readonly ComboBox _direction = new ComboBox { ItemsSource = new[] { "ALLER", "RETOUR" }, SelectedIndex = 0, MinWidth = 160 };
         private readonly TextBox _traffic = new TextBox { MaxLength = 800, AcceptsReturn = true, Height = 70, TextWrapping = TextWrapping.Wrap };
         private List<StopAnnouncement> _visible = new List<StopAnnouncement>();
         private string _line;
@@ -59,17 +60,28 @@ namespace IneoRbe.Planning
             DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
             var panel = new StackPanel();
             panel.Children.Add(Ui.Title("Assemblage des annonces sonores"));
-            panel.Children.Add(Ui.Text("Un modèle commun, des variables saisies par arrêt et des blocs lus séparément. Les annonces existantes restent disponibles.", 12, false, Ui.Muted));
+            panel.Children.Add(Ui.Text("Choisissez une ligne et un sens, puis composez ses annonces. Les arrêts héritent de ces blocs ; seules les exceptions nécessitent une personnalisation. Sans bloc pause, les lectures s'enchaînent.", 12, false, Ui.Muted));
             var enabled = new CheckBox { Content = "Activer les modules pour ce profil véhicule", IsChecked = _modules.Enabled, Margin = new Thickness(0, 12, 0, 12) };
             enabled.Click += (s, e) => _modules.Enabled = enabled.IsChecked == true;
             panel.Children.Add(enabled);
-            panel.Children.Add(Ui.Toolbar(Ui.Button("Configurer le modèle commun…", (s, e) =>
+            panel.Children.Add(Ui.Toolbar(Ui.Button("Modèle initial des nouvelles lignes…", (s, e) =>
             {
                 var example = new StopAnnouncement { StopText = "Gare centrale", LineText = "402", DirectionText = "Centre-ville", Line = _line };
                 Edit(example, true);
             }), Ui.Button("Configurer l'arrêt sélectionné…", (s, e) => OpenStop(), true)));
+            panel.Children.Add(Ui.Button("Configurer les annonces de la ligne et du sens…", (s, e) =>
+            {
+                var line = _modules.Lines.FirstOrDefault(l => l.Line == _line && l.Direction == (string)_direction.SelectedItem);
+                if (line == null) { Ui.Error("Sélectionnez une ligne et un sens."); return; }
+                var example = new StopAnnouncement { Line = line.Line, Direction = line.Direction, StopText = "Gare", LineText = line.LineText, DirectionText = line.Destination };
+                new AnnouncementBlocksWindow(this, _config, _modules, example, true, line).ShowDialog();
+                Refresh();
+            }, true));
             panel.Children.Add(Ui.Text("Ligne"));
             panel.Children.Add(_lines);
+            panel.Children.Add(Ui.Text("Sens"));
+            panel.Children.Add(_direction);
+            _direction.SelectionChanged += (s, e) => Refresh();
             panel.Children.Add(Ui.Text("Info trafic de cette ligne (bloc « Info trafic »)", 12, true));
             panel.Children.Add(_traffic);
             panel.Children.Add(Ui.Text("Arrêts — double-cliquer pour ouvrir le pavé de blocs", 12, true));
@@ -92,14 +104,34 @@ namespace IneoRbe.Planning
             {
                 var name = Json.Str(line, "name");
                 foreach (var key in new[] { "outboundStops", "returnStops" })
+                {
+                var direction = key == "outboundStops" ? "ALLER" : "RETOUR";
+                var points = LineData.ReadStops(line, key);
+                if (!_modules.Lines.Any(l => l.Line == name && l.Direction == direction))
+                {
+                    var last = points.LastOrDefault();
+                    _modules.Lines.Add(new LineAnnouncements {
+                        Line = name, Direction = direction, LineText = name,
+                        Destination = last == null ? "" : last.Label,
+                        Before = _modules.Before.Copy(), Arrival = _modules.Arrival.Copy(),
+                        Intro = new AnnouncementSequence(), Welcome = new AnnouncementSequence(), Terminus = new AnnouncementSequence()
+                    });
+                }
                 foreach (var stop in LineData.ReadStops(line, key))
                 {
-                    if (_modules.Find(name, stop.City, stop.Label, stop.Lat, stop.Lng) != null) continue;
+                    var old = _modules.Find(name, stop.City, stop.Label, stop.Lat, stop.Lng, direction);
+                    if (old != null && old.Direction == direction) continue;
+                    if (old != null)
+                    {
+                        var migrated = Copy(old); migrated.Direction = direction;
+                        _modules.Stops.Add(migrated); continue;
+                    }
                     _modules.Stops.Add(new StopAnnouncement {
-                        Line = name, City = stop.City ?? "", Label = stop.Label ?? "", Lat = stop.Lat, Lng = stop.Lng,
+                        Line = name, Direction = direction, City = stop.City ?? "", Label = stop.Label ?? "", Lat = stop.Lat, Lng = stop.Lng,
                         StopText = stop.Label ?? "", LineText = name, DirectionText = "",
                         Before = _modules.Before.Copy(), Arrival = _modules.Arrival.Copy()
                     });
+                }
                 }
             }
             _lines.ItemsSource = lines.Select(l => Json.Str(l, "name")).Distinct().OrderBy(n => n).ToList();
@@ -110,8 +142,8 @@ namespace IneoRbe.Planning
 
         private void Refresh()
         {
-            _visible = _modules.Stops.Where(s => s.Line == _line).ToList();
-            _stops.ItemsSource = _visible.Select(s => s.City + " — " + s.Label + (s.Custom ? "  [personnalisé]" : "  [modèle commun]")).ToList();
+            _visible = _modules.Stops.Where(s => s.Line == _line && s.Direction == (string)_direction.SelectedItem).ToList();
+            _stops.ItemsSource = _visible.Select(s => s.City + " — " + s.Label + (s.Custom ? "  [personnalisé]" : "  [modèle ligne / sens]")).ToList();
         }
 
         private void OpenStop()
@@ -136,6 +168,7 @@ namespace IneoRbe.Planning
         private readonly SaeivConfig _config;
         private readonly StackPanel _sequences = new StackPanel();
         private readonly bool _template;
+        private readonly LineAnnouncements _lineDraft;
         private bool _previewing;
         private readonly MediaPlayer _player = new MediaPlayer();
         private readonly System.Windows.Threading.DispatcherTimer _pause = new System.Windows.Threading.DispatcherTimer();
@@ -144,20 +177,29 @@ namespace IneoRbe.Planning
         private EventHandler _endedHandler;
         private EventHandler<ExceptionEventArgs> _failedHandler;
 
-        public AnnouncementBlocksWindow(Window owner, SaeivConfig config, AnnouncementModules modules, StopAnnouncement stop, bool template)
+        public AnnouncementBlocksWindow(Window owner, SaeivConfig config, AnnouncementModules modules, StopAnnouncement stop, bool template, LineAnnouncements line = null)
         {
             Owner = owner; _modules = modules; _config = config; _template = template;
             _draft = AnnouncementModulesWindow.Copy(stop);
+            _lineDraft = line == null ? null : AnnouncementModulesWindow.Copy(line);
             _draft.Before = (template ? modules.Before : modules.Sequence(stop, false)).Copy();
             _draft.Arrival = (template ? modules.Arrival : modules.Sequence(stop, true)).Copy();
+            if (_lineDraft != null) { _draft.Before = _lineDraft.Before; _draft.Arrival = _lineDraft.Arrival; }
             Title = template ? "Modèle commun des annonces" : stop.Line + " — " + stop.City + " — " + stop.Label;
+            if (line != null) Title = line.Line + " — " + line.Direction + " — Annonces";
             Width = 1040; Height = 800; MinWidth = 850; MinHeight = 540;
             Background = Brushes.White; WindowStartupLocation = WindowStartupLocation.CenterOwner;
             var root = new DockPanel { Margin = new Thickness(20) };
             var footer = Ui.Toolbar(Ui.Button("Valider", (s, e) =>
             {
                 if (!Validate()) return;
-                if (template) { modules.Before = _draft.Before; modules.Arrival = _draft.Arrival; }
+                if (line != null)
+                {
+                    line.LineText = _lineDraft.LineText; line.Destination = _lineDraft.Destination;
+                    line.Before = _draft.Before; line.Arrival = _draft.Arrival;
+                    line.Intro = _lineDraft.Intro; line.Welcome = _lineDraft.Welcome; line.Terminus = _lineDraft.Terminus;
+                }
+                else if (template) { modules.Before = _draft.Before; modules.Arrival = _draft.Arrival; }
                 else
                 {
                     stop.StopText = _draft.StopText; stop.LineText = _draft.LineText; stop.DirectionText = _draft.DirectionText;
@@ -169,12 +211,17 @@ namespace IneoRbe.Planning
             var body = new StackPanel();
             body.Children.Add(Ui.Title(Title));
             body.Children.Add(Ui.Text("Chaque bloc est une lecture distincte. Vitesse : 50–150 %. Pitch : -10 à +10 (0 = normal). Avant : rayon 0 = immédiatement. À l'arrêt = entrée dans le rayon GPS, pas détection d'immobilisation. Vitesse et pitch ne modifient pas les fichiers audio existants.", 12, false, Ui.Muted));
+            if (_lineDraft != null)
+            {
+                AddText(body, "Numéro de ligne prononcé (commun aux arrêts de ce sens)", _lineDraft.LineText, t => { _lineDraft.LineText = t; _draft.LineText = t; });
+                AddText(body, "Destination prononcée (commune aux arrêts de ce sens)", _lineDraft.Destination, t => { _lineDraft.Destination = t; _draft.DirectionText = t; });
+            }
             if (!template)
             {
                 AddText(body, "Nom d'arrêt prononcé (saisie manuelle)", _draft.StopText, t => _draft.StopText = t);
                 AddText(body, "Numéro de ligne prononcé", _draft.LineText, t => _draft.LineText = t);
                 AddText(body, "Direction prononcée (saisie manuelle)", _draft.DirectionText, t => _draft.DirectionText = t);
-                var custom = new CheckBox { Content = "Personnaliser les blocs pour cet arrêt (sinon suivre le modèle commun)", IsChecked = stop.Custom, Margin = new Thickness(0, 8, 0, 8) };
+                var custom = new CheckBox { Content = "Personnaliser les blocs pour cet arrêt (sinon suivre le modèle ligne / sens)", IsChecked = stop.Custom, Margin = new Thickness(0, 8, 0, 8) };
                 custom.Click += (s, e) => { _draft.Custom = custom.IsChecked == true; Draw(); };
                 body.Children.Add(custom);
                 var copies = modules.Stops.Where(s => s != stop && s.Label == stop.Label && s.City == stop.City).ToList();
@@ -220,7 +267,7 @@ namespace IneoRbe.Planning
         private bool Validate()
         {
             if (_checks.Select(c => c()).ToList().Any(ok => !ok)) { Ui.Error("Corrigez les valeurs numériques en rouge."); return false; }
-            foreach (var sequence in new[] { _draft.Before, _draft.Arrival })
+            foreach (var sequence in Sequences())
                 if (sequence.Blocks.Any(b => b.Kind == "EXISTING" && !_config.Announcements.Any(a => a.Id == b.AnnouncementId)))
                 { Ui.Error("Choisissez une annonce pour chaque bloc « Annonce existante »."); return false; }
             return true;
@@ -231,15 +278,27 @@ namespace IneoRbe.Planning
             _checks.Clear(); _sequences.Children.Clear();
             AddSequence("Avant l'arrêt", _draft.Before);
             AddSequence("À l'arrêt", _draft.Arrival);
+            if (_lineDraft != null)
+            {
+                AddSequence("Annonce de ligne au début de la course", _lineDraft.Intro, false);
+                AddSequence("Accueil voyageurs (après l'annonce à l'arrêt, même rayon GPS)", _lineDraft.Welcome, false);
+                AddSequence("Terminus", _lineDraft.Terminus, false);
+            }
         }
 
-        private void AddSequence(string title, AnnouncementSequence sequence)
+        private IEnumerable<AnnouncementSequence> Sequences()
+        {
+            yield return _draft.Before; yield return _draft.Arrival;
+            if (_lineDraft != null) { yield return _lineDraft.Intro; yield return _lineDraft.Welcome; yield return _lineDraft.Terminus; }
+        }
+
+        private void AddSequence(string title, AnnouncementSequence sequence, bool radius = true)
         {
             var panel = new StackPanel { Margin = new Thickness(10), IsEnabled = _template || _draft.Custom };
             var enabled = new CheckBox { Content = title, IsChecked = sequence.Enabled, FontWeight = FontWeights.Bold };
             enabled.Click += (s, e) => sequence.Enabled = enabled.IsChecked == true;
-            panel.Children.Add(Ui.Toolbar(enabled, Ui.Text("Rayon (m)"), Number("Rayon GPS", sequence.DistanceMeters, 0, 2000, n => sequence.DistanceMeters = n),
-                Ui.Button("Écouter", (s, e) => Preview(sequence))));
+            panel.Children.Add(Ui.Toolbar(enabled, Ui.Button("Écouter", (s, e) => Preview(sequence))));
+            if (radius) panel.Children.Add(Ui.Toolbar(Ui.Text("Rayon (m)"), Number("Rayon GPS", sequence.DistanceMeters, 0, 2000, n => sequence.DistanceMeters = n)));
             var kinds = new[] { "TEXT", "STOP", "LINE", "DIRECTION", "TRAFFIC", "PAUSE", "EXISTING" };
             var labels = new[] { "Champ libre", "Nom d'arrêt", "Numéro de ligne", "Direction", "Info trafic", "Pause", "Annonce existante" };
             for (var index = 0; index < sequence.Blocks.Count; index++)
@@ -309,7 +368,8 @@ namespace IneoRbe.Planning
                     _pauseHandler = tick;
                     _pause.Tick += tick; _pause.Interval = TimeSpan.FromMilliseconds(Math.Max(1, block.PauseMs)); _pause.Start(); return;
                 }
-                var text = _modules.Text(block, _draft);
+                var text = _lineDraft != null && block.Kind == "LINE" ? _lineDraft.LineText :
+                    _lineDraft != null && block.Kind == "DIRECTION" ? _lineDraft.Destination : _modules.Text(block, _draft);
                 if (block.Kind == "EXISTING")
                 {
                     var announcement = _config.Announcements.FirstOrDefault(a => a.Id == block.AnnouncementId);

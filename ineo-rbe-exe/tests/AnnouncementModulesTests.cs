@@ -90,6 +90,42 @@ public static class AnnouncementModulesTests
             Check(Queue(engine).Count == 0, "Stop clears queue even without GPS source");
         }
         Console.WriteLine("PASS: inheritance, independent copies, manual variables, persistence, ordered playback, pitch/rate, GPS once-only triggers and cancellation.");
+        var directional = new SaeivConfig();
+        directional.AnnouncementModules.Enabled = true;
+        foreach (var direction in new[] { "ALLER", "RETOUR" })
+        {
+            directional.AnnouncementModules.Lines.Add(new LineAnnouncements {
+                Line = "402", Direction = direction, LineText = "402", Destination = direction,
+                Before = new AnnouncementSequence { Enabled = true, Blocks = new List<AnnouncementBlock> { new AnnouncementBlock { Kind = "DIRECTION" } } },
+                Arrival = new AnnouncementSequence { Enabled = true, DistanceMeters = 30 },
+                Intro = new AnnouncementSequence { Enabled = true, Blocks = new List<AnnouncementBlock> { new AnnouncementBlock { Text = "Ligne" } } },
+                Welcome = new AnnouncementSequence { Enabled = true, Blocks = new List<AnnouncementBlock> { new AnnouncementBlock { Text = "Bienvenue" } } },
+                Terminus = new AnnouncementSequence { Enabled = true, Blocks = new List<AnnouncementBlock> { new AnnouncementBlock { Text = "Terminus" } } }
+            });
+            directional.AnnouncementModules.Stops.Add(new StopAnnouncement {
+                Line = "402", Direction = direction, City = "Ville", Label = "Gare", Lat = 48, Lng = 2, StopText = "Gare",
+                Before = new AnnouncementSequence(), Arrival = new AnnouncementSequence()
+            });
+        }
+        using (var engine = new AnnouncementEngine(directional))
+        {
+            engine.GetType().GetField("_playing", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(engine, true);
+            foreach (var direction in new[] { "ALLER", "RETOUR" })
+            {
+                var route = new ActiveRoute { Key = direction, Line = "402", Direction = direction, Stops = new List<ConsoleStop> {
+                    new ConsoleStop { City = "Ville", Label = "Gare", Lat = 48, Lng = 2 }
+                } };
+                var count = Queue(engine).Count;
+                engine.PushServicePosition(48, 2, route);
+                var queue = Queue(engine);
+                Check(queue.Count == count + 4, "Intro, before, welcome and terminus without inserted pause");
+                Check((string)Field(queue[count + 1], "Path") == "tts:" + direction, "Correct direction template");
+                Check((string)Field(queue[count + 2], "Path") == "tts:Bienvenue", "Welcome follows arrival");
+                engine.PushServicePosition(48, 2, route);
+                Check(Queue(engine).Count == count + 4, "No repeat at terminus");
+            }
+        }
+        Console.WriteLine("PASS: independent direction templates, ordered welcome and terminus, no implicit pauses.");
         return 0;
     }
 }

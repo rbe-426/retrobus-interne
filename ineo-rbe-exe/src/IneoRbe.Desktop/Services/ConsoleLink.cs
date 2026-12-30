@@ -58,6 +58,7 @@ namespace IneoRbe.Desktop.Services
     // Course en cours du véhicule, pour les annonces « Prochain arrêt » de l'UC.
     public sealed class ActiveRoute
     {
+        public string Direction { get; set; }
         public string Key { get; set; }
         public string Line { get; set; }
         public string Destination { get; set; }
@@ -443,6 +444,7 @@ namespace IneoRbe.Desktop.Services
                 {
                     Key = service.Id + "/" + index + "/" + route.Stops.Count,
                     Line = route.LineName,
+                    Direction = route.Direction,
                     Destination = string.IsNullOrEmpty(last.City) ? label : last.City,
                     StartIndex = Math.Max(0, Math.Min(service.StopIndex, route.Stops.Count - 1)),
                     Stops = route.Stops,

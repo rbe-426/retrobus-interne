@@ -35,6 +35,15 @@ namespace IneoRbe.Planning
         private void Begin(string[] args)
         {
             SaeivStore.RootFolderName = "IneoRbePlanning";
+            if (Array.Exists(args, arg => string.Equals(arg, "/local", StringComparison.OrdinalIgnoreCase)))
+            {
+                SaeivStore.RootFolderName = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetroBus-T-REX-Test");
+                var local = new LocalTestWindow();
+                local.Closed += (s, e) => Shutdown();
+                local.Show();
+                return;
+            }
 
             // Mode « relanceur » : processus sans fenêtre lancé avant une mise à jour (voir UpdateInstaller).
             if (args.Length > 0 && string.Equals(args[0], "/watch", StringComparison.OrdinalIgnoreCase))

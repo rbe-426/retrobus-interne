@@ -34,6 +34,7 @@ namespace IneoRbe.Desktop.Services
     [DataContract]
     public sealed class StopAnnouncement
     {
+        [DataMember(Name = "direction")] public string Direction { get; set; }
         [DataMember(Name = "line")] public string Line { get; set; }
         [DataMember(Name = "city")] public string City { get; set; }
         [DataMember(Name = "label")] public string Label { get; set; }
@@ -48,6 +49,20 @@ namespace IneoRbe.Desktop.Services
     }
 
     [DataContract]
+    public sealed class LineAnnouncements
+    {
+        [DataMember(Name = "line")] public string Line { get; set; }
+        [DataMember(Name = "direction")] public string Direction { get; set; }
+        [DataMember(Name = "lineText")] public string LineText { get; set; }
+        [DataMember(Name = "destination")] public string Destination { get; set; }
+        [DataMember(Name = "before")] public AnnouncementSequence Before { get; set; }
+        [DataMember(Name = "arrival")] public AnnouncementSequence Arrival { get; set; }
+        [DataMember(Name = "intro")] public AnnouncementSequence Intro { get; set; }
+        [DataMember(Name = "welcome")] public AnnouncementSequence Welcome { get; set; }
+        [DataMember(Name = "terminus")] public AnnouncementSequence Terminus { get; set; }
+    }
+
+    [DataContract]
     public sealed class LineTraffic
     {
         [DataMember(Name = "line")] public string Line { get; set; }
@@ -57,6 +72,7 @@ namespace IneoRbe.Desktop.Services
     [DataContract]
     public sealed class AnnouncementModules
     {
+        [DataMember(Name = "lines")] public List<LineAnnouncements> Lines { get; set; }
         [DataMember(Name = "enabled")] public bool Enabled { get; set; }
         [DataMember(Name = "before")] public AnnouncementSequence Before { get; set; }
         [DataMember(Name = "arrival")] public AnnouncementSequence Arrival { get; set; }
@@ -66,6 +82,7 @@ namespace IneoRbe.Desktop.Services
         [OnDeserializing] private void OnDeserializing(StreamingContext context) { Defaults(); }
         private void Defaults()
         {
+            Lines = new List<LineAnnouncements>();
             Before = new AnnouncementSequence { Enabled = true, Blocks = new List<AnnouncementBlock> {
                 new AnnouncementBlock { Text = "Prochain arrêt" }, new AnnouncementBlock { Kind = "PAUSE" }, new AnnouncementBlock { Kind = "STOP" }
             } };
@@ -75,20 +92,24 @@ namespace IneoRbe.Desktop.Services
         }
         public AnnouncementSequence Sequence(StopAnnouncement stop, bool arrival)
         {
-            return stop.Custom ? (arrival ? stop.Arrival : stop.Before) : (arrival ? Arrival : Before);
+            var line = Lines.FirstOrDefault(l => l.Line == stop.Line && l.Direction == stop.Direction);
+            return stop.Custom ? (arrival ? stop.Arrival : stop.Before) :
+                line != null ? (arrival ? line.Arrival : line.Before) : (arrival ? Arrival : Before);
         }
-        public StopAnnouncement Find(string line, string city, string label, double lat, double lng)
+        public StopAnnouncement Find(string line, string city, string label, double lat, double lng, string direction = null)
         {
-            return Stops.FirstOrDefault(s => s.Line == line && s.City == (city ?? "") && s.Label == (label ?? "") &&
+            return Stops.Where(s => string.IsNullOrEmpty(s.Direction) || s.Direction == direction)
+                .OrderByDescending(s => s.Direction == direction).FirstOrDefault(s => s.Line == line && s.City == (city ?? "") && s.Label == (label ?? "") &&
                 Math.Abs(s.Lat - lat) < 0.00001 && Math.Abs(s.Lng - lng) < 0.00001);
         }
         public string Text(AnnouncementBlock block, StopAnnouncement stop)
         {
+            var line = Lines.FirstOrDefault(l => l.Line == stop.Line && l.Direction == stop.Direction);
             switch (block.Kind)
             {
                 case "STOP": return stop.StopText;
-                case "LINE": return stop.LineText;
-                case "DIRECTION": return stop.DirectionText;
+                case "LINE": return line == null ? stop.LineText : line.LineText;
+                case "DIRECTION": return line == null ? stop.DirectionText : line.Destination;
                 case "TRAFFIC": var traffic = Traffic.FirstOrDefault(t => t.Line == stop.Line); return traffic == null ? "" : traffic.Text;
                 default: return block.Text;
             }
