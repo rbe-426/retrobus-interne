@@ -29,9 +29,9 @@ namespace IneoRbe.Planning
         {
             lock (Gate)
             {
-                var body = new Dictionary<string, object> { { "email", identifier }, { "password", password } };
+                var body = new Dictionary<string, object> { { "identifier", identifier }, { "password", password } };
                 HttpResult result;
-                try { result = Raw("POST", "/auth/login", body, null, false); }
+                try { result = Raw("POST", "/auth/member-login", body, null, false); }
                 catch (ApiException exception) { throw new ApiException(exception.Status, "Identification impossible : " + exception.Message, null); }
                 if (!result.IsSuccess)
                 {
