@@ -29,6 +29,31 @@ namespace IneoRbe.Desktop.Services
         {
             return new AnnouncementSequence { Enabled = Enabled, DistanceMeters = DistanceMeters, Blocks = Blocks.Select(b => b.Copy()).ToList() };
         }
+        public List<AnnouncementBlock> PlaybackBlocks(Func<AnnouncementBlock, string> resolveText)
+        {
+            var result = new List<AnnouncementBlock>();
+            foreach (var block in Blocks)
+            {
+                if (block.Kind == "PAUSE" && block.PauseMs == 0) continue;
+                if (block.Kind == "PAUSE" || block.Kind == "EXISTING")
+                {
+                    result.Add(block.Copy());
+                    continue;
+                }
+                var text = resolveText(block);
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                var previous = result.LastOrDefault();
+                if (previous != null && previous.Kind == "TEXT" && previous.Rate == block.Rate && previous.Pitch == block.Pitch)
+                    previous.Text += " " + text.Trim();
+                else
+                {
+                    var spoken = block.Copy();
+                    spoken.Kind = "TEXT"; spoken.Text = text.Trim();
+                    result.Add(spoken);
+                }
+            }
+            return result;
+        }
     }
 
     [DataContract]
@@ -51,6 +76,9 @@ namespace IneoRbe.Desktop.Services
     [DataContract]
     public sealed class LineAnnouncements
     {
+        [DataMember(Name = "custom")] public bool Custom { get; set; }
+        public LineAnnouncements() { Custom = true; }
+        [OnDeserializing] private void OnDeserializing(StreamingContext context) { Custom = true; }
         [DataMember(Name = "line")] public string Line { get; set; }
         [DataMember(Name = "direction")] public string Direction { get; set; }
         [DataMember(Name = "lineText")] public string LineText { get; set; }
@@ -72,6 +100,9 @@ namespace IneoRbe.Desktop.Services
     [DataContract]
     public sealed class AnnouncementModules
     {
+        [DataMember(Name = "intro")] public AnnouncementSequence Intro { get; set; }
+        [DataMember(Name = "welcome")] public AnnouncementSequence Welcome { get; set; }
+        [DataMember(Name = "terminus")] public AnnouncementSequence Terminus { get; set; }
         [DataMember(Name = "lines")] public List<LineAnnouncements> Lines { get; set; }
         [DataMember(Name = "enabled")] public bool Enabled { get; set; }
         [DataMember(Name = "before")] public AnnouncementSequence Before { get; set; }
@@ -82,6 +113,7 @@ namespace IneoRbe.Desktop.Services
         [OnDeserializing] private void OnDeserializing(StreamingContext context) { Defaults(); }
         private void Defaults()
         {
+            Intro = new AnnouncementSequence(); Welcome = new AnnouncementSequence(); Terminus = new AnnouncementSequence();
             Lines = new List<LineAnnouncements>();
             Before = new AnnouncementSequence { Enabled = true, Blocks = new List<AnnouncementBlock> {
                 new AnnouncementBlock { Text = "Prochain arrêt" }, new AnnouncementBlock { Kind = "PAUSE" }, new AnnouncementBlock { Kind = "STOP" }
@@ -94,7 +126,18 @@ namespace IneoRbe.Desktop.Services
         {
             var line = Lines.FirstOrDefault(l => l.Line == stop.Line && l.Direction == stop.Direction);
             return stop.Custom ? (arrival ? stop.Arrival : stop.Before) :
-                line != null ? (arrival ? line.Arrival : line.Before) : (arrival ? Arrival : Before);
+                line != null && line.Custom ? (arrival ? line.Arrival : line.Before) : (arrival ? Arrival : Before);
+        }
+        public LineAnnouncements ResolveLine(LineAnnouncements line)
+        {
+            return new LineAnnouncements {
+                Line = line.Line, Direction = line.Direction, LineText = line.LineText, Destination = line.Destination, Custom = line.Custom,
+                Before = (line.Custom ? line.Before : Before).Copy(),
+                Arrival = (line.Custom ? line.Arrival : Arrival).Copy(),
+                Intro = (line.Custom ? line.Intro : Intro).Copy(),
+                Welcome = (line.Custom ? line.Welcome : Welcome).Copy(),
+                Terminus = (line.Custom ? line.Terminus : Terminus).Copy()
+            };
         }
         public StopAnnouncement Find(string line, string city, string label, double lat, double lng, string direction = null)
         {

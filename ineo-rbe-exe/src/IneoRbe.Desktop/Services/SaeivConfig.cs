@@ -62,6 +62,8 @@ namespace IneoRbe.Desktop.Services
     [DataContract]
     public sealed class TtsNorm
     {
+        // Choix de préécoute local uniquement, jamais sérialisé dans le profil UC.
+        public bool UseSelectedVoice { get; set; }
         public TtsNorm() { SetDefaults(); }
 
         [OnDeserializing]

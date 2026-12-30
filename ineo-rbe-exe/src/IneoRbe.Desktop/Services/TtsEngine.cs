@@ -226,9 +226,10 @@ namespace IneoRbe.Desktop.Services
         private static void Run(string text, TtsNorm norm, int generation)
         {
             if (generation != _generation) return;
-            // Les annonces utilisent toujours le moteur Infovox installé sur l'UC (voix française Claire en priorité) ;
-            // le Gestionnaire ne choisit plus de voix. Sans Infovox, on retombe sur le réglage reçu.
-            var infovox = FindInfovoxVoice();
+            // La préécoute peut imposer une voix locale sans changer la sélection automatique de l'UC.
+            var infovox = norm.UseSelectedVoice
+                ? (norm.Voice == Sapi4Voice ? Sapi4Voice : null)
+                : FindInfovoxVoice();
             if (infovox == Sapi4Voice)
             {
                 Exception failure = null;

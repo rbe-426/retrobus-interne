@@ -20,6 +20,23 @@ public static class AnnouncementModulesTests
     [STAThread]
     public static int Main()
     {
+        var continuous = new AnnouncementSequence { Blocks = new List<AnnouncementBlock> {
+            new AnnouncementBlock { Text = "Ligne" },
+            new AnnouncementBlock { Kind = "LINE" },
+            new AnnouncementBlock { Text = "destination" },
+            new AnnouncementBlock { Kind = "DIRECTION" }
+        } };
+        Func<AnnouncementBlock, string> resolve = b => b.Kind == "LINE" ? "303" : b.Kind == "DIRECTION" ? "Gare RER" : b.Text;
+        var spoken = continuous.PlaybackBlocks(resolve);
+        Check(spoken.Count == 1 && spoken[0].Text == "Ligne 303 destination Gare RER", "Consecutive text and variables must use one TTS invocation");
+        Check(continuous.Blocks.Count == 4 && continuous.Blocks[0].Text == "Ligne", "Playback must not modify edited blocks");
+        continuous.Blocks.Insert(2, new AnnouncementBlock { Kind = "PAUSE", PauseMs = 500 });
+        spoken = continuous.PlaybackBlocks(resolve);
+        Check(spoken.Count == 3 && spoken[1].PauseMs == 500, "Explicit pause separates speech runs");
+        continuous.Blocks[2].PauseMs = 0;
+        Check(continuous.PlaybackBlocks(resolve).Count == 1, "Zero pause must not restart speech");
+        continuous.Blocks[3].Pitch = 2;
+        Check(continuous.PlaybackBlocks(resolve).Count == 3, "Different voice settings must be preserved");
         var config = new SaeivConfig();
         Check(!config.AnnouncementModules.Enabled, "Old profiles must keep legacy playback");
         var modules = config.AnnouncementModules;
@@ -44,6 +61,7 @@ public static class AnnouncementModulesTests
         modules.Before.Blocks[0].Rate = 85; modules.Before.Blocks[0].Pitch = -3;
         modules.Arrival.Enabled = true; modules.Arrival.DistanceMeters = 30;
         modules.Arrival.Blocks.Add(new AnnouncementBlock { Kind = "LINE" });
+        config.Norms.Tts.UseSelectedVoice = true;
         using (var stream = new MemoryStream())
         {
             var serializer = new DataContractJsonSerializer(typeof(SaeivConfig));
@@ -51,6 +69,7 @@ public static class AnnouncementModulesTests
             config = (SaeivConfig)serializer.ReadObject(stream);
         }
         Check(config.AnnouncementModules.Before.Blocks[0].Pitch == -3, "Pitch persisted");
+        Check(!config.Norms.Tts.UseSelectedVoice, "Local preview voice override must not be published to the UC");
         using (var engine = new AnnouncementEngine(config))
         {
             // Keep playback queued: tests never invoke an installed voice or sound device.
@@ -126,6 +145,27 @@ public static class AnnouncementModulesTests
             }
         }
         Console.WriteLine("PASS: independent direction templates, ordered welcome and terminus, no implicit pauses.");
+        var inheritance = directional.AnnouncementModules;
+        var inheritedLine = inheritance.Lines[0];
+        inheritedLine.Custom = false;
+        inheritance.Intro.Blocks.Add(new AnnouncementBlock { Text = "Modele general" });
+        Check(inheritance.ResolveLine(inheritedLine).Intro.Blocks[0].Text == "Modele general", "Inherited intro follows global template");
+        inheritance.Intro.Blocks[0].Text = "Nouveau modele";
+        Check(inheritance.ResolveLine(inheritedLine).Intro.Blocks[0].Text == "Nouveau modele", "General edits propagate without recopying line");
+        inheritedLine.Custom = true;
+        Check(inheritance.ResolveLine(inheritedLine).Intro.Blocks[0].Text == "Ligne", "Configured line overrides general template");
+        inheritedLine.Custom = false;
+        var inheritedStop = inheritance.Stops[0];
+        Check(inheritance.Sequence(inheritedStop, false) == inheritance.Before, "Stop inherits general through line");
+        inheritedStop.Custom = true;
+        Check(inheritance.Sequence(inheritedStop, false) == inheritedStop.Before, "Stop exception has highest priority");
+        using (var stream = new MemoryStream())
+        {
+            var serializer = new DataContractJsonSerializer(typeof(AnnouncementModules));
+            serializer.WriteObject(stream, inheritance); stream.Position = 0;
+            var restored = (AnnouncementModules)serializer.ReadObject(stream);
+            Check(!restored.Lines[0].Custom && restored.Intro.Blocks[0].Text == "Nouveau modele", "General template and inheritance survive saving");
+        }
         return 0;
     }
 }

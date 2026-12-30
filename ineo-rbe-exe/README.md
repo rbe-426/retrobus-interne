@@ -60,6 +60,12 @@ L'onglet **Config SAEIV** regroupe deux sous-onglets, dans une interface volonta
 
 ### Configuration annonces sonores
 
+Le **modèle général** contient les cinq compositions (avant, à l'arrêt, annonce de ligne, accueil, terminus). Les nouvelles lignes/sens le suivent automatiquement. Cocher **Personnaliser les annonces de cette ligne / ce sens** crée une composition indépendante ; décocher revient au modèle général. Les lignes enregistrées avec les anciennes versions restent personnalisées afin de conserver leur travail. Priorité : exception d'arrêt, puis ligne personnalisée, puis modèle général. **Valider** ferme l'éditeur ; **Enregistrer** dans la fenêtre principale des annonces sauvegarde l'ensemble du profil.
+
+La liste **Voix de test sur ce PC** de l'éditeur utilise les voix SAPI5 visibles par T-REX 32 bits et Claire SAPI4 lorsqu'elle est détectée. **Actualiser les voix du PC** recharge la liste. Ce choix ne concerne que la préécoute et n'est pas enregistré dans le profil UC. **Tonalité** désigne le pitch (grave/aigu, 0 neutre) ; l'échelle historique d'un autre panneau vocal n'est pas nécessairement identique.
+
+Les blocs texte/variables consécutifs avec la même vitesse et le même pitch sont regroupés en une seule lecture TTS, en préécoute comme sur l'UC. Seul un bloc **Pause** positif interrompt ce regroupement (une pause de 0 ms est ignorée). Les fichiers audio, annonces existantes et changements de réglages vocaux restent des lectures distinctes. La ponctuation saisie conserve la prosodie naturelle de la voix.
+
 **T-REX 26.12.005 / UC 26.12.002** : choisir la ligne puis le sens **ALLER / RETOUR**, puis **Configurer les annonces de la ligne et du sens**. Chaque sens conserve ses blocs avant l'arrêt, à l'arrêt, annonce de ligne au début de course, accueil voyageurs et terminus. Le numéro de ligne prononcé et la destination sont saisis une fois par sens ; l'info trafic reste commune à la ligne. Les arrêts héritent des blocs de leur sens, avec personnalisation possible.
 
 Les déclenchements restent ceux du lecteur : GPS avant/à l'arrêt, début de course et arrivée au terminus. L'accueil s'enchaîne après l'annonce à l'arrêt avec le même rayon GPS ; aucun signal d'ouverture de porte n'est utilisé. Aucune pause supplémentaire n'est insérée entre les blocs : ajouter un bloc pause uniquement lorsque souhaité. Mettre à jour l'API et l'UC avant de publier un profil utilisant les modèles par sens.

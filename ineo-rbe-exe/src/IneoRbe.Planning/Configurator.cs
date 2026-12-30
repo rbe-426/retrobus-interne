@@ -702,6 +702,8 @@ namespace IneoRbe.Planning
                 if (_config.AnnouncementModules.Enabled || _config.AnnouncementModules.Stops.Count > 0)
                 {
                     var capabilities = Api.Get("/ineo/content-capabilities");
+                    if (Json.Num(capabilities, "announcementInheritance") != 1)
+                        throw new InvalidOperationException("Le serveur doit être mis à jour pour conserver le modèle général et l'héritage des lignes. Le profil local est conservé.");
                     if (Json.Num(capabilities, "announcementModules") != 1)
                         throw new InvalidOperationException("Le serveur doit être mis à jour pour publier les modules d'annonces. Le profil local est conservé.");
                     if (_config.AnnouncementModules.Lines.Count > 0 && Json.Num(capabilities, "lineAnnouncementModules") != 1)

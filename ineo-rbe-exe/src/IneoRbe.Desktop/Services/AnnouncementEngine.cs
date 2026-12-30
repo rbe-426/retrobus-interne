@@ -432,7 +432,8 @@ namespace IneoRbe.Desktop.Services
                 _routeIntro = true;
                 var first = route.Stops[_routeNext];
                 var introStop = new StopAnnouncement { Line = route.Line, Direction = route.Direction, StopText = PlaceOf(first), City = CityOf(first), LineText = line.LineText, DirectionText = line.Destination };
-                if (line.Intro.Enabled) QueueSequence(line.Intro, introStop);
+                var intro = line.Custom ? line.Intro : modules.Intro;
+                if (intro.Enabled) QueueSequence(intro, introStop);
             }
             // La console peut être recalée après un arrêt manqué : reprendre au point atteint.
             for (var candidate = _routeNext + 1; candidate < route.Stops.Count; candidate++)
@@ -463,8 +464,13 @@ namespace IneoRbe.Desktop.Services
             if (distance <= (arrival.Enabled ? arrival.DistanceMeters : ArriveMeters))
             {
                 if (arrival.Enabled && _moduleArrival.Add(index)) QueueSequence(arrival, configured);
-                if (line != null && line.Welcome.Enabled) QueueSequence(line.Welcome, configured);
-                if (index == route.Stops.Count - 1 && line != null && line.Terminus.Enabled) QueueSequence(line.Terminus, configured);
+                if (line != null)
+                {
+                    var welcome = line.Custom ? line.Welcome : modules.Welcome;
+                    var terminus = line.Custom ? line.Terminus : modules.Terminus;
+                    if (welcome.Enabled) QueueSequence(welcome, configured);
+                    if (index == route.Stops.Count - 1 && terminus.Enabled) QueueSequence(terminus, configured);
+                }
                 _routeNext++;
             }
             PlayNext();
@@ -473,7 +479,7 @@ namespace IneoRbe.Desktop.Services
         private void QueueSequence(AnnouncementSequence sequence, StopAnnouncement stop)
         {
             var modules = _config.AnnouncementModules;
-            foreach (var block in sequence.Blocks)
+            foreach (var block in sequence.PlaybackBlocks(b => modules.Text(b, stop)))
             {
                 if (block.Kind == "PAUSE") { if (block.PauseMs > 0) _queue.Enqueue(new Playback { PauseMs = block.PauseMs }); continue; }
                 var text = modules.Text(block, stop);

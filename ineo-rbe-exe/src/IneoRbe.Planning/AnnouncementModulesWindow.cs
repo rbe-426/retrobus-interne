@@ -64,7 +64,7 @@ namespace IneoRbe.Planning
             var enabled = new CheckBox { Content = "Activer les modules pour ce profil véhicule", IsChecked = _modules.Enabled, Margin = new Thickness(0, 12, 0, 12) };
             enabled.Click += (s, e) => _modules.Enabled = enabled.IsChecked == true;
             panel.Children.Add(enabled);
-            panel.Children.Add(Ui.Toolbar(Ui.Button("Modèle initial des nouvelles lignes…", (s, e) =>
+            panel.Children.Add(Ui.Toolbar(Ui.Button("Configurer le modèle général…", (s, e) =>
             {
                 var example = new StopAnnouncement { StopText = "Gare centrale", LineText = "402", DirectionText = "Centre-ville", Line = _line };
                 Edit(example, true);
@@ -111,7 +111,7 @@ namespace IneoRbe.Planning
                 {
                     var last = points.LastOrDefault();
                     _modules.Lines.Add(new LineAnnouncements {
-                        Line = name, Direction = direction, LineText = name,
+                        Line = name, Direction = direction, LineText = name, Custom = false,
                         Destination = last == null ? "" : last.Label,
                         Before = _modules.Before.Copy(), Arrival = _modules.Arrival.Copy(),
                         Intro = new AnnouncementSequence(), Welcome = new AnnouncementSequence(), Terminus = new AnnouncementSequence()
@@ -169,6 +169,7 @@ namespace IneoRbe.Planning
         private readonly StackPanel _sequences = new StackPanel();
         private readonly bool _template;
         private readonly LineAnnouncements _lineDraft;
+        private readonly ComboBox _testVoice = new ComboBox { MinWidth = 300 };
         private bool _previewing;
         private readonly MediaPlayer _player = new MediaPlayer();
         private readonly System.Windows.Threading.DispatcherTimer _pause = new System.Windows.Threading.DispatcherTimer();
@@ -181,7 +182,11 @@ namespace IneoRbe.Planning
         {
             Owner = owner; _modules = modules; _config = config; _template = template;
             _draft = AnnouncementModulesWindow.Copy(stop);
-            _lineDraft = line == null ? null : AnnouncementModulesWindow.Copy(line);
+            _lineDraft = line != null ? modules.ResolveLine(line) : template ? new LineAnnouncements {
+                Custom = true, LineText = stop.LineText, Destination = stop.DirectionText,
+                Before = modules.Before.Copy(), Arrival = modules.Arrival.Copy(),
+                Intro = modules.Intro.Copy(), Welcome = modules.Welcome.Copy(), Terminus = modules.Terminus.Copy()
+            } : null;
             _draft.Before = (template ? modules.Before : modules.Sequence(stop, false)).Copy();
             _draft.Arrival = (template ? modules.Arrival : modules.Sequence(stop, true)).Copy();
             if (_lineDraft != null) { _draft.Before = _lineDraft.Before; _draft.Arrival = _lineDraft.Arrival; }
@@ -195,11 +200,16 @@ namespace IneoRbe.Planning
                 if (!Validate()) return;
                 if (line != null)
                 {
+                    line.Custom = _lineDraft.Custom;
                     line.LineText = _lineDraft.LineText; line.Destination = _lineDraft.Destination;
                     line.Before = _draft.Before; line.Arrival = _draft.Arrival;
                     line.Intro = _lineDraft.Intro; line.Welcome = _lineDraft.Welcome; line.Terminus = _lineDraft.Terminus;
                 }
-                else if (template) { modules.Before = _draft.Before; modules.Arrival = _draft.Arrival; }
+                else if (template)
+                {
+                    modules.Before = _draft.Before; modules.Arrival = _draft.Arrival;
+                    modules.Intro = _lineDraft.Intro; modules.Welcome = _lineDraft.Welcome; modules.Terminus = _lineDraft.Terminus;
+                }
                 else
                 {
                     stop.StopText = _draft.StopText; stop.LineText = _draft.LineText; stop.DirectionText = _draft.DirectionText;
@@ -210,11 +220,37 @@ namespace IneoRbe.Planning
             DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
             var body = new StackPanel();
             body.Children.Add(Ui.Title(Title));
-            body.Children.Add(Ui.Text("Chaque bloc est une lecture distincte. Vitesse : 50–150 %. Pitch : -10 à +10 (0 = normal). Avant : rayon 0 = immédiatement. À l'arrêt = entrée dans le rayon GPS, pas détection d'immobilisation. Vitesse et pitch ne modifient pas les fichiers audio existants.", 12, false, Ui.Muted));
-            if (_lineDraft != null)
+            body.Children.Add(Ui.Text("Voix de test sur ce PC (ne modifie pas la voix de l'UC)", 12, true));
+            Action refreshVoices = () =>
+            {
+                StopPreview();
+                var selected = _testVoice.SelectedItem as string;
+                var voices = TtsEngine.InstalledVoices();
+                if (TtsEngine.FindInfovoxVoice() == TtsEngine.Sapi4Voice) voices.Insert(0, TtsEngine.Sapi4Voice);
+                _testVoice.ItemsSource = voices;
+                _testVoice.SelectedIndex = selected != null && voices.Contains(selected) ? voices.IndexOf(selected) : (voices.Count > 0 ? 0 : -1);
+                if (voices.Count == 0) Ui.Error("Aucune voix compatible détectée sur ce PC. Installez une voix compatible avec T-REX 32 bits, puis actualisez.");
+            };
+            _testVoice.SelectionChanged += (s, e) => StopPreview();
+            body.Children.Add(Ui.Toolbar(_testVoice, Ui.Button("Actualiser les voix du PC", (s, e) => refreshVoices())));
+            Loaded += (s, e) => refreshVoices();
+            body.Children.Add(Ui.Text("Les textes consécutifs avec les mêmes réglages sont lus d'un trait. Ajoutez un bloc Pause pour un silence. La ponctuation conserve son effet naturel. Vitesse : 50–150 %. Pitch : -10 à +10. Avant : rayon 0 = immédiatement. À l'arrêt = rayon GPS, pas ouverture des portes. Les fichiers audio ne sont pas modifiés.", 12, false, Ui.Muted));
+            if (line != null)
             {
                 AddText(body, "Numéro de ligne prononcé (commun aux arrêts de ce sens)", _lineDraft.LineText, t => { _lineDraft.LineText = t; _draft.LineText = t; });
                 AddText(body, "Destination prononcée (commune aux arrêts de ce sens)", _lineDraft.Destination, t => { _lineDraft.Destination = t; _draft.DirectionText = t; });
+                var customLine = new CheckBox { Content = "Personnaliser les annonces de cette ligne / ce sens (sinon suivre le modèle général)", IsChecked = _lineDraft.Custom, Margin = new Thickness(0, 8, 0, 8) };
+                customLine.Click += (s, e) =>
+                {
+                    _lineDraft.Custom = customLine.IsChecked == true;
+                    if (!_lineDraft.Custom)
+                    {
+                        _draft.Before = modules.Before.Copy(); _draft.Arrival = modules.Arrival.Copy();
+                        _lineDraft.Intro = modules.Intro.Copy(); _lineDraft.Welcome = modules.Welcome.Copy(); _lineDraft.Terminus = modules.Terminus.Copy();
+                    }
+                    StopPreview(); Draw();
+                };
+                body.Children.Add(customLine);
             }
             if (!template)
             {
@@ -294,7 +330,7 @@ namespace IneoRbe.Planning
 
         private void AddSequence(string title, AnnouncementSequence sequence, bool radius = true)
         {
-            var panel = new StackPanel { Margin = new Thickness(10), IsEnabled = _template || _draft.Custom };
+            var panel = new StackPanel { Margin = new Thickness(10), IsEnabled = _lineDraft != null ? _lineDraft.Custom : _template || _draft.Custom };
             var enabled = new CheckBox { Content = title, IsChecked = sequence.Enabled, FontWeight = FontWeights.Bold };
             enabled.Click += (s, e) => sequence.Enabled = enabled.IsChecked == true;
             panel.Children.Add(Ui.Toolbar(enabled, Ui.Button("Écouter", (s, e) => Preview(sequence))));
@@ -322,7 +358,7 @@ namespace IneoRbe.Planning
                 else
                 {
                     row.Children.Add(Ui.Text(" Vitesse %")); row.Children.Add(Number("Vitesse %", block.Rate, 50, 150, n => block.Rate = n));
-                    row.Children.Add(Ui.Text(" Pitch")); row.Children.Add(Number("Pitch", block.Pitch, -10, 10, n => block.Pitch = n));
+                    row.Children.Add(Ui.Text(" Tonalité")); row.Children.Add(Number("Tonalité : grave (-) / aigu (+)", block.Pitch, -10, 10, n => block.Pitch = n));
                 }
                 row.Children.Add(Ui.Button("↑", (s, e) => { if (position == 0 || !Validate()) return; sequence.Blocks.RemoveAt(position); sequence.Blocks.Insert(position - 1, block); Draw(); }));
                 row.Children.Add(Ui.Button("↓", (s, e) => { if (position == sequence.Blocks.Count - 1 || !Validate()) return; sequence.Blocks.RemoveAt(position); sequence.Blocks.Insert(position + 1, block); Draw(); }));
@@ -351,9 +387,14 @@ namespace IneoRbe.Planning
         private void Preview(AnnouncementSequence sequence)
         {
             if (!Validate()) return;
+            var selectedVoice = _testVoice.SelectedItem as string;
+            if (selectedVoice == null && sequence.Blocks.Any(b => b.Kind != "PAUSE" && b.Kind != "EXISTING"))
+            { Ui.Error("Choisissez une voix de test installée sur ce PC."); return; }
             StopPreview(); _previewing = true;
             var generation = _previewGeneration;
-            var blocks = sequence.Blocks.Select(b => b.Copy()).ToList();
+            var blocks = sequence.PlaybackBlocks(b =>
+                _lineDraft != null && b.Kind == "LINE" ? _lineDraft.LineText :
+                _lineDraft != null && b.Kind == "DIRECTION" ? _lineDraft.Destination : _modules.Text(b, _draft));
             Action<int> play = null;
             Action<string> failed = error => { StopPreview(); Ui.Error(error); };
             play = index =>
@@ -391,7 +432,11 @@ namespace IneoRbe.Planning
                     text = TtsEngine.Fill(announcement.Text, _draft.LineText, _draft.DirectionText, _draft.StopText, "", _draft.City);
                 }
                 if (string.IsNullOrWhiteSpace(text)) { play(index + 1); return; }
+                if (selectedVoice == null) { failed("Choisissez une voix de test installée sur ce PC."); return; }
                 var norm = AnnouncementModulesWindow.Copy(_config.Norms.Tts);
+                norm.UseSelectedVoice = true;
+                norm.Voice = selectedVoice;
+                norm.Engine = selectedVoice == TtsEngine.Sapi4Voice ? "SAPI4" : "SAPI5";
                 norm.Rate = block.Rate; norm.Pitch = block.Pitch;
                 TtsEngine.Speak(text, norm, error => Dispatcher.BeginInvoke(new Action(() =>
                 {
