@@ -130,7 +130,7 @@ namespace IneoRbe.Desktop.Services
         }
 
         // Lit le texte avec le mode donné ; bloque jusqu'à la fin de la lecture (ou maxMs). Appelé depuis un thread MTA.
-        public static void Speak(Guid mode, string text, int ratePercent, int volumePercent, int maxMs, Func<bool> cancelled)
+        public static void Speak(Guid mode, string text, int ratePercent, int volumePercent, int maxMs, Func<bool> cancelled, int pitch = 0)
         {
             var type = Type.GetTypeFromCLSID(EnumeratorClsid);
             var enumerator = (ITTSEnumW)Activator.CreateInstance(type);
@@ -148,6 +148,14 @@ namespace IneoRbe.Desktop.Services
                 if (hr != 0 || central == null) throw new InvalidOperationException("Voix SAPI4 indisponible (code 0x" + hr.ToString("X8") + ").");
                 tts = (ITTSCentralW)central;
                 var rateApplied = ApplyAttributes(central, ratePercent, volumePercent);
+                if (pitch != 0)
+                {
+                    var attributes = central as ITTSAttributesW;
+                    ushort baseline;
+                    if (attributes == null || attributes.PitchGet(out baseline) != 0 ||
+                        attributes.PitchSet((ushort)Math.Max(1, Math.Min(65535, baseline * Math.Pow(2, Math.Max(-10, Math.Min(10, pitch)) / 12.0)))) != 0)
+                        throw new InvalidOperationException("La voix SAPI4 installée ne prend pas en charge ce pitch.");
+                }
                 // Interface d'attributs indisponible : balise SAPI4 \Spd=\ (mots/minute) en tête du texte.
                 if (!rateApplied && ratePercent != 100) text = "\\Spd=" + Math.Max(50, (int)(150 * Math.Max(50, Math.Min(150, ratePercent)) / 100.0)) + "\\ " + text;
 

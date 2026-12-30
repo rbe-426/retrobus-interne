@@ -176,6 +176,20 @@ namespace IneoRbe.Planning
 
         private UIElement BuildAnnouncements()
         {
+            var panel = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var open = Ui.Toolbar(Ui.Button("Assembler les annonces par ligne et arrêt…", (s, e) =>
+            {
+                if (_parc == null) { Ui.Error("Choisissez d'abord un véhicule."); return; }
+                Ui.Run(Dispatcher, () => Data.List("/ineo/lines", "lines"), lines =>
+                    new AnnouncementModulesWindow(Window.GetWindow(this), _config, lines, Save).ShowDialog(), null);
+            }, true));
+            SetDock(open, Dock.Top); panel.Children.Add(open);
+            panel.Children.Add(new Expander { Header = "Bibliothèque des annonces existantes (réutilisables comme blocs)", Content = BuildLegacyAnnouncements() });
+            return panel;
+        }
+
+        private UIElement BuildLegacyAnnouncements()
+        {
             var grid = new Grid { Margin = new Thickness(0, 10, 0, 0) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -675,6 +689,7 @@ namespace IneoRbe.Planning
                     if (!string.IsNullOrEmpty(slide.BaseImage)) files.Add(slide.BaseImage);
             }
             body["config"] = new Dictionary<string, object> { { "announcements", announcements }, { "screens", screens }, { "norms", NormsView.ToJson(_norms.Effective(_config)) }, { "exceptional", ExceptionalView.ToJson() } };
+            ((Dictionary<string, object>)body["config"])["announcementModules"] = AnnouncementModulesWindow.ToJson(_config.AnnouncementModules);
             var effective = _norms.Effective(_config);
             if (!string.IsNullOrEmpty(effective.Screens.BaseImage)) files.Add(effective.Screens.BaseImage);
             var names = files.Distinct().Select(name => (object)name).ToList();

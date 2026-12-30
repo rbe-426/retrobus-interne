@@ -72,6 +72,7 @@
       <DependentUpon>MainWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Services\AnnouncementEngine.cs" />
+    <Compile Include="Services\AnnouncementModules.cs" />
     <Compile Include="Services\TtsEngine.cs" />
     <Compile Include="Services\Sapi4.cs" />
     <Compile Include="Services\ContentSync.cs" />

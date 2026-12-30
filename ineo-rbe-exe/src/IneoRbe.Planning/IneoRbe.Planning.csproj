@@ -77,6 +77,8 @@
     <Compile Include="Views.cs" />
     <Compile Include="Views2.cs" />
     <Compile Include="Configurator.cs" />
+    <Compile Include="AnnouncementModulesWindow.cs" />
+    <Compile Include="..\IneoRbe.Desktop\Services\AnnouncementModules.cs"><Link>Shared\AnnouncementModules.cs</Link></Compile>
     <Compile Include="NormsView.cs" />
     <Compile Include="ScreenDesigner.cs" />
     <Compile Include="SlidesEditor.cs" />

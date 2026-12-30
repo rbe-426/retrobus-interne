@@ -12,7 +12,16 @@ namespace IneoRbe.Desktop.Services
     {
         private readonly SaeivConfig _config;
         private readonly MediaPlayer _player = new MediaPlayer();
-        private readonly Queue<string> _queue = new Queue<string>();
+        private sealed class Playback
+        {
+            public string Path;
+            public TtsNorm Norm;
+            public int PauseMs;
+        }
+        private readonly Queue<Playback> _queue = new Queue<Playback>();
+        private readonly System.Windows.Threading.DispatcherTimer _pauseTimer = new System.Windows.Threading.DispatcherTimer();
+        private int _playbackGeneration;
+        private void Enqueue(string path) { _queue.Enqueue(new Playback { Path = path }); }
         private readonly HashSet<string> _inside = new HashSet<string>();
         private GpsSource _source;
         private bool _playing;
@@ -49,7 +58,7 @@ namespace IneoRbe.Desktop.Services
                 DateTime last;
                 if (_exceptionalLastPlayed.TryGetValue(message.Id, out last) && now - last < TimeSpan.FromMinutes(Math.Max(1, message.IntervalMinutes))) continue;
                 _exceptionalLastPlayed[message.Id] = now;
-                _queue.Enqueue(TtsPrefix + message.SpokenText(line));
+                Enqueue(TtsPrefix + message.SpokenText(line));
             }
             PlayNext();
         }
@@ -57,6 +66,7 @@ namespace IneoRbe.Desktop.Services
         public AnnouncementEngine(SaeivConfig config)
         {
             _config = config;
+            _pauseTimer.Tick += (s, e) => { _pauseTimer.Stop(); _playing = false; PlayNext(); };
             _exceptionalTimer.Tick += OnExceptionalTick;
             _exceptionalTimer.Start();
             Status = "Diffusion automatique arrêtée.";
@@ -102,13 +112,13 @@ namespace IneoRbe.Desktop.Services
                 if (string.IsNullOrEmpty(announcement.SoundFile) && !string.IsNullOrEmpty(announcement.Text))
                 {
                     found++;
-                    _queue.Enqueue(QueueItemOf(announcement));
+                    Enqueue(QueueItemOf(announcement));
                     continue;
                 }
                 var path = SaeivStore.ResolvePath(SaeivStore.SoundsFolder, announcement.SoundFile);
                 if (path == null || !File.Exists(path)) { missing++; continue; }
                 found++;
-                _queue.Enqueue(path);
+                Enqueue(path);
             }
             if (found == 0)
             {
@@ -125,11 +135,15 @@ namespace IneoRbe.Desktop.Services
         public void Stop()
         {
             var source = _source;
-            if (source == null) return;
             _source = null;
+            if (source != null)
+            {
             source.PositionChanged -= OnPositionChanged;
             source.StatusChanged -= OnSourceStatusChanged;
             source.Dispose();
+            }
+            _playbackGeneration++;
+            _pauseTimer.Stop();
             _queue.Clear();
             _player.Stop();
             TtsEngine.Cancel();
@@ -153,7 +167,7 @@ namespace IneoRbe.Desktop.Services
                 return;
             }
             _queue.Clear();
-            _queue.Enqueue(path);
+            Enqueue(path);
             _playing = false;
             PlayNext();
         }
@@ -161,6 +175,7 @@ namespace IneoRbe.Desktop.Services
         public void Dispose()
         {
             Stop();
+            _exceptionalTimer.Stop();
             _player.Close();
         }
 
@@ -231,10 +246,16 @@ namespace IneoRbe.Desktop.Services
                 var preMeters = norm != null ? Math.Max(norm.PreAnnounceMeters, (int)ArriveMeters) : 150;
                 if (route.Key != _routeKey)
                 {
+                    _moduleBefore.Clear(); _moduleArrival.Clear();
                     _routeKey = route.Key; _routeNext = route.StartIndex; _routeIntro = false; _routePending = true;
                     SetStatus("Service en cours : " + route.Line + " vers " + route.Destination + " (" + route.Stops.Count + " arrêts).");
                 }
                 var stops = route.Stops;
+                if (_config.AnnouncementModules.Enabled)
+                {
+                    PlayModules(latitude, longitude, route);
+                    return;
+                }
                 if (_routeNext >= stops.Count) return;
                 if (!_routeIntro)
                 {
@@ -271,7 +292,7 @@ namespace IneoRbe.Desktop.Services
         {
             if (string.IsNullOrEmpty(text)) return;
             SetStatus("Annonce : " + text);
-            _queue.Enqueue(TtsPrefix + text);
+            Enqueue(TtsPrefix + text);
             PlayNext();
         }
 
@@ -301,7 +322,7 @@ namespace IneoRbe.Desktop.Services
                 {
                     if (_inside.Add(announcement.Id))
                     {
-                        _queue.Enqueue(QueueItemOf(announcement));
+                        Enqueue(QueueItemOf(announcement));
                         PlayNext();
                     }
                 }
@@ -359,7 +380,7 @@ namespace IneoRbe.Desktop.Services
         public void SpeakTest(string text)
         {
             _queue.Clear();
-            _queue.Enqueue(TtsPrefix + text);
+            Enqueue(TtsPrefix + text);
             _playing = false;
             PlayNext();
         }
@@ -369,25 +390,85 @@ namespace IneoRbe.Desktop.Services
             if (_playing) return;
             while (_queue.Count > 0)
             {
-                var path = _queue.Dequeue();
+                var item = _queue.Dequeue();
+                if (item.PauseMs > 0)
+                {
+                    _playing = true; _pauseTimer.Interval = TimeSpan.FromMilliseconds(item.PauseMs); _pauseTimer.Start(); return;
+                }
+                var path = item.Path;
                 if (path != null && path.StartsWith(TtsPrefix, StringComparison.Ordinal))
                 {
-                    var norm = _config.Norms != null ? _config.Norms.Tts : null;
+                    var norm = item.Norm ?? (_config.Norms != null ? _config.Norms.Tts : null);
                     if (norm != null && !norm.Enabled) continue;
                     _playing = true;
+                    var generation = _playbackGeneration;
                     TtsEngine.Speak(path.Substring(TtsPrefix.Length), norm, error => Dispatch(() =>
                     {
+                        if (generation != _playbackGeneration) return;
                         if (error != null) SetStatus("Voix embarquée : " + error);
                         _playing = false;
                         PlayNext();
                     }));
                     return;
                 }
-                if (!File.Exists(path)) continue;
+                if (!File.Exists(path)) { SetStatus("Fichier audio introuvable : " + path); continue; }
                 _playing = true;
                 _player.Open(new Uri(path));
                 _player.Play();
                 return;
+            }
+        }
+
+        private readonly HashSet<int> _moduleBefore = new HashSet<int>();
+        private readonly HashSet<int> _moduleArrival = new HashSet<int>();
+
+        private void PlayModules(double latitude, double longitude, ActiveRoute route)
+        {
+            var modules = _config.AnnouncementModules;
+            if (_routeNext < 0 || _routeNext >= route.Stops.Count) return;
+            var index = _routeNext;
+            var stop = route.Stops[index];
+            var configured = modules.Find(route.Line, stop.City, stop.Label, stop.Lat, stop.Lng);
+            var distance = DistanceMeters(latitude, longitude, stop.Lat, stop.Lng);
+            if (configured == null)
+            {
+                // Un arrêt non configuré conserve l'annonce de norme, même sur une ligne partiellement migrée.
+                var norm = _config.Norms.Tts;
+                if (distance <= Math.Max(80, norm.PreAnnounceMeters) && _moduleBefore.Add(index))
+                    Speak(TtsEngine.Fill(norm.Texts.NextStop, route.Line, route.Destination, PlaceOf(stop), "", CityOf(stop)));
+                if (distance <= ArriveMeters) _routeNext++;
+                return;
+            }
+            var before = modules.Sequence(configured, false);
+            var arrival = modules.Sequence(configured, true);
+            if (before.Enabled && distance <= before.DistanceMeters && _moduleBefore.Add(index)) QueueSequence(before, configured);
+            if (distance <= (arrival.Enabled ? arrival.DistanceMeters : ArriveMeters))
+            {
+                if (arrival.Enabled && _moduleArrival.Add(index)) QueueSequence(arrival, configured);
+                _routeNext++;
+            }
+            PlayNext();
+        }
+
+        private void QueueSequence(AnnouncementSequence sequence, StopAnnouncement stop)
+        {
+            var modules = _config.AnnouncementModules;
+            foreach (var block in sequence.Blocks)
+            {
+                if (block.Kind == "PAUSE") { if (block.PauseMs > 0) _queue.Enqueue(new Playback { PauseMs = block.PauseMs }); continue; }
+                var text = modules.Text(block, stop);
+                if (block.Kind == "EXISTING")
+                {
+                    var existing = _config.Announcements.FirstOrDefault(a => a.Id == block.AnnouncementId);
+                    if (existing == null) { SetStatus("Bloc : annonce existante introuvable."); continue; }
+                    if (!string.IsNullOrEmpty(existing.SoundFile)) { Enqueue(SaeivStore.ResolvePath(SaeivStore.SoundsFolder, existing.SoundFile)); continue; }
+                    text = TtsEngine.Fill(existing.Text, stop.LineText, stop.DirectionText, stop.StopText, "", stop.City);
+                }
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                var norm = _config.Norms.Tts;
+                _queue.Enqueue(new Playback { Path = TtsPrefix + text, Norm = new TtsNorm {
+                    Enabled = norm.Enabled, Engine = norm.Engine, Voice = norm.Voice, Volume = norm.Volume, Rate = block.Rate, Pitch = block.Pitch
+                } });
             }
         }
 

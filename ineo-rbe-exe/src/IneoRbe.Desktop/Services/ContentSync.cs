@@ -15,6 +15,7 @@ namespace IneoRbe.Desktop.Services
         [DataMember(Name = "revision")] public string Revision { get; set; }
         [DataMember(Name = "hasContent")] public bool HasContent { get; set; }
         [DataMember(Name = "announcements")] public List<Announcement> Announcements { get; set; }
+        [DataMember(Name = "announcementModules")] public AnnouncementModules AnnouncementModules { get; set; }
         [DataMember(Name = "screens")] public List<ScreenConfig> Screens { get; set; }
         [DataMember(Name = "lines")] public List<LineConfig> Lines { get; set; }
         [DataMember(Name = "norms")] public SaeivNorms Norms { get; set; }
@@ -86,6 +87,7 @@ namespace IneoRbe.Desktop.Services
 
             // Réglages propres à l'UC (GPS, liaison de maintenance) conservés : seuls les annonces et les écrans viennent de la révision.
             config.Announcements = announcements;
+            config.AnnouncementModules = package.AnnouncementModules ?? new AnnouncementModules();
             config.Screens = screens;
             if (package.Lines != null) config.Lines = package.Lines;
             if (package.Exceptional != null) config.Exceptional = package.Exceptional;

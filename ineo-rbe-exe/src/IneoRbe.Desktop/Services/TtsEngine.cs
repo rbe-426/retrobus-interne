@@ -185,8 +185,8 @@ namespace IneoRbe.Desktop.Services
                 try
                 {
                     Func<string, string> b64 = s => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s ?? string.Empty));
-                    var arguments = string.Format(System.Globalization.CultureInfo.InvariantCulture, "/tts {0} {1} {2} {3} {4}",
-                        norm.Engine, norm.Rate, norm.Volume, b64(norm.Voice), b64(text));
+                    var arguments = string.Format(System.Globalization.CultureInfo.InvariantCulture, "/tts {0} {1} {2} \"{3}\" \"{4}\" {5}",
+                        norm.Engine, norm.Rate, norm.Volume, b64(norm.Voice), b64(text), norm.Pitch);
                     var info = new System.Diagnostics.ProcessStartInfo(System.Reflection.Assembly.GetEntryAssembly().Location, arguments)
                         { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
                     using (var process = System.Diagnostics.Process.Start(info))
@@ -212,6 +212,7 @@ namespace IneoRbe.Desktop.Services
                 Func<string, string> unb64 = s => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(s));
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
                 var norm = new TtsNorm { Engine = args[1], Rate = int.Parse(args[2], inv), Volume = int.Parse(args[3], inv), Voice = unb64(args[4]) };
+                if (args.Length > 6) norm.Pitch = int.Parse(args[6], inv);
                 Run(unb64(args[5]), norm, _generation);
                 return 0;
             }
@@ -232,7 +233,7 @@ namespace IneoRbe.Desktop.Services
                 Exception failure = null;
                 var worker = new Thread(() =>
                 {
-                    try { Sapi4.Speak(Sapi4Claire(), text, norm.Rate, norm.Volume, (int)MaxDurationMs(text), () => generation != _generation); }
+                    try { Sapi4.Speak(Sapi4Claire(), text, norm.Rate, norm.Volume, (int)MaxDurationMs(text), () => generation != _generation, norm.Pitch); }
                     catch (Exception exception) { failure = exception; }
                 });
                 worker.SetApartmentState(ApartmentState.MTA);
@@ -242,8 +243,8 @@ namespace IneoRbe.Desktop.Services
                 if (failure != null) throw failure;
                 return;
             }
-            if (infovox != null) norm = new TtsNorm { Engine = "SAPI5", Voice = infovox, Rate = norm.Rate, Volume = norm.Volume };
-            else if (norm.Voice == ClaireTice) norm = new TtsNorm { Engine = "SAPI4", Voice = string.Empty, Rate = norm.Rate, Volume = norm.Volume };
+            if (infovox != null) norm = new TtsNorm { Engine = "SAPI5", Voice = infovox, Rate = norm.Rate, Volume = norm.Volume, Pitch = norm.Pitch };
+            else if (norm.Voice == ClaireTice) norm = new TtsNorm { Engine = "SAPI4", Voice = string.Empty, Rate = norm.Rate, Volume = norm.Volume, Pitch = norm.Pitch };
             var sapi5 = IsSapi5(norm.Engine);
             var type = Type.GetTypeFromProgID(ProgIdOf(norm.Engine));
             if (type == null) throw new InvalidOperationException("Moteur vocal " + (norm.Engine ?? "SAPI4") + " non installé sur ce PC.");
@@ -269,7 +270,8 @@ namespace IneoRbe.Desktop.Services
                         if (!found) throw new InvalidOperationException("Voix « " + norm.Voice + " » introuvable sur ce PC.");
                     }
                     var limit = DateTime.UtcNow.AddMilliseconds(MaxDurationMs(text));
-                    Call(voice, "Speak", text, 1);
+                    var spoken = "<pitch absmiddle=\"" + Math.Max(-10, Math.Min(10, norm.Pitch)) + "\">" + System.Security.SecurityElement.Escape(text) + "</pitch>";
+                    Call(voice, "Speak", spoken, 9);
                     while (!(bool)Call(voice, "WaitUntilDone", 100))
                     {
                         if (generation != _generation || DateTime.UtcNow > limit) { Call(voice, "Speak", string.Empty, 3); break; }
@@ -279,6 +281,7 @@ namespace IneoRbe.Desktop.Services
                 {
                     Call(voice, "Register", string.Empty, "IneoRbe");
                     Set(voice, "Enabled", 1);
+                    if (norm.Pitch != 0) throw new InvalidOperationException("Cette voix SAPI4 ne permet pas le réglage du pitch. Utilisez Claire Infovox ou une voix SAPI5.");
                     try { Set(voice, "Speed", Math.Max(1, (int)(150 * norm.Rate / 100.0))); } catch (Exception) { }
                     var limit = DateTime.UtcNow.AddMilliseconds(MaxDurationMs(text));
                     Call(voice, "Speak", text, 0);
