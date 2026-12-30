@@ -438,10 +438,12 @@ namespace IneoRbe.Planning
                 norm.Voice = selectedVoice;
                 norm.Engine = selectedVoice == TtsEngine.Sapi4Voice ? "SAPI4" : "SAPI5";
                 norm.Rate = block.Rate; norm.Pitch = block.Pitch;
-                TtsEngine.Speak(text, norm, error => Dispatcher.BeginInvoke(new Action(() =>
+                // Processus séparé : une voix installée mais défaillante ne doit pas pouvoir faire planter T-REX.
+                TtsEngine.SpeakIsolated(text, norm, error => Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (generation != _previewGeneration) return;
-                    if (error != null) failed(error); else play(index + 1);
+                    if (error != null) failed("La voix de test « " + selectedVoice + " » n'a pas pu lire le texte :\n" + error + "\n\nChoisissez une autre voix de test dans la liste.");
+                    else play(index + 1);
                 })));
             };
             play(0);

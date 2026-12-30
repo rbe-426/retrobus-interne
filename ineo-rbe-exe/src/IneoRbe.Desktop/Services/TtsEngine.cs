@@ -84,7 +84,16 @@ namespace IneoRbe.Desktop.Services
             return System.IO.File.Exists(path) ? path : null;
         }
 
-        public static void Cancel() { Interlocked.Increment(ref _generation); }
+        private static readonly List<System.Diagnostics.Process> Children = new List<System.Diagnostics.Process>();
+
+        public static void Cancel()
+        {
+            Interlocked.Increment(ref _generation);
+            lock (Children)
+            {
+                foreach (var child in Children) { try { if (!child.HasExited) child.Kill(); } catch (Exception) { } }
+            }
+        }
 
         // Garde-fou : un moteur qui ne signale jamais la fin ne doit pas lire sans fin.
         private static double MaxDurationMs(string text)
@@ -175,29 +184,41 @@ namespace IneoRbe.Desktop.Services
         }
 
         // Lecture dans un processus séparé : un moteur natif qui plante (violation d'accès) ne peut pas être rattrapé en .NET 4
-        // et fermerait le logiciel. Args : /tts moteur vitesse volume voix(base64) texte(base64).
+        // et fermerait le logiciel. Args : /tts moteur vitesse volume voix(base64) texte(base64) pitch voixImposée(0/1).
+        // Cancel() arrête la lecture en cours ; done(null) est alors appelé, comme pour Speak.
         public static void SpeakIsolated(string text, TtsNorm norm, Action<string> done)
         {
             norm = norm ?? new TtsNorm();
+            var generation = _generation;
             var thread = new Thread(() =>
             {
                 string error = null;
                 try
                 {
                     Func<string, string> b64 = s => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s ?? string.Empty));
-                    var arguments = string.Format(System.Globalization.CultureInfo.InvariantCulture, "/tts {0} {1} {2} \"{3}\" \"{4}\" {5}",
-                        norm.Engine, norm.Rate, norm.Volume, b64(norm.Voice), b64(text), norm.Pitch);
+                    var arguments = string.Format(System.Globalization.CultureInfo.InvariantCulture, "/tts {0} {1} {2} \"{3}\" \"{4}\" {5} {6}",
+                        norm.Engine, norm.Rate, norm.Volume, b64(norm.Voice), b64(text), norm.Pitch, norm.UseSelectedVoice ? 1 : 0);
                     var info = new System.Diagnostics.ProcessStartInfo(System.Reflection.Assembly.GetEntryAssembly().Location, arguments)
-                        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
                     using (var process = System.Diagnostics.Process.Start(info))
                     {
-                        var output = process.StandardOutput.ReadToEnd();
-                        if (!process.WaitForExit(60000)) { try { process.Kill(); } catch (Exception) { } error = "Le moteur vocal ne répond pas."; }
-                        else if (process.ExitCode != 0)
-                            error = string.IsNullOrEmpty(output.Trim()) ? "Le moteur vocal a planté (violation de mémoire). Vérifiez l'installation et la licence d'Infovox, ou choisissez une autre voix." : output.Trim();
+                        lock (Children) Children.Add(process);
+                        try
+                        {
+                            if (generation != _generation) { try { process.Kill(); } catch (Exception) { } }
+                            // Le processus n'écrit qu'un court message d'erreur : attendre sa fin avant de le lire ne peut pas le bloquer.
+                            if (!process.WaitForExit(Math.Max(60000, (int)MaxDurationMs(text) + 10000))) { try { process.Kill(); } catch (Exception) { } error = "Le moteur vocal ne répond pas."; }
+                            else if (process.ExitCode != 0)
+                            {
+                                var output = process.StandardOutput.ReadToEnd().Trim();
+                                error = output.Length == 0 ? "Le moteur vocal a planté (violation de mémoire). Vérifiez l'installation et la licence d'Infovox, ou choisissez une autre voix." : output;
+                            }
+                        }
+                        finally { lock (Children) Children.Remove(process); }
                     }
                 }
                 catch (Exception exception) { error = exception.Message; }
+                if (generation != _generation) error = null;
                 if (done != null) done(error);
             });
             thread.IsBackground = true;
@@ -213,10 +234,17 @@ namespace IneoRbe.Desktop.Services
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
                 var norm = new TtsNorm { Engine = args[1], Rate = int.Parse(args[2], inv), Volume = int.Parse(args[3], inv), Voice = unb64(args[4]) };
                 if (args.Length > 6) norm.Pitch = int.Parse(args[6], inv);
+                if (args.Length > 7) norm.UseSelectedVoice = args[7] == "1";
                 Run(unb64(args[5]), norm, _generation);
                 return 0;
             }
-            catch (Exception exception) { Console.Out.WriteLine((exception.InnerException ?? exception).Message); return 1; }
+            catch (Exception exception)
+            {
+                // UTF-8 explicite : sans console, l'encodage par défaut diffère entre ce processus et celui qui lit le message.
+                var message = System.Text.Encoding.UTF8.GetBytes((exception.InnerException ?? exception).Message);
+                using (var output = Console.OpenStandardOutput()) output.Write(message, 0, message.Length);
+                return 1;
+            }
         }
 
         private static object Get(object target, string name) { return target.GetType().InvokeMember(name, BindingFlags.GetProperty, null, target, null); }
