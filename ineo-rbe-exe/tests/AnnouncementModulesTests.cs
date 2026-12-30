@@ -143,6 +143,16 @@ public static class AnnouncementModulesTests
                 engine.PushServicePosition(48, 2, route);
                 Check(Queue(engine).Count == count + 4, "No repeat at terminus");
             }
+            directional.Announcements.Add(new Announcement { Id = "tts-line", Text = "Ligne {ligne} vers {destination}" });
+            directional.AnnouncementModules.Lines[0].Before.Blocks.Add(new AnnouncementBlock { Kind = "EXISTING", AnnouncementId = "tts-line" });
+            directional.AnnouncementModules.Stops[0].LineText = "obsolete";
+            directional.AnnouncementModules.Stops[0].DirectionText = "obsolete";
+            engine.PushServicePosition(48, 2, new ActiveRoute { Key = "ALLER-2", Line = "402", Direction = "ALLER", Stops = new List<ConsoleStop> {
+                new ConsoleStop { City = "Ville", Label = "Gare", Lat = 48, Lng = 2 }
+            } });
+            var lineLevel = false;
+            foreach (var item in Queue(engine)) if ((string)Field(item, "Path") == "tts:Ligne 402 vers ALLER") lineLevel = true;
+            Check(lineLevel, "Existing spoken announcement must use the line-level number and destination, not stale stop values");
         }
         Console.WriteLine("PASS: independent direction templates, ordered welcome and terminus, no implicit pauses.");
         var inheritance = directional.AnnouncementModules;

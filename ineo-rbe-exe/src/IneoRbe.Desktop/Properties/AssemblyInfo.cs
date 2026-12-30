@@ -6,5 +6,5 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyCompany("RétroBus Essonne")]
 [assembly: AssemblyProduct("Inéo RétroBus")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("26.12.4.0")]
-[assembly: AssemblyFileVersion("26.12.4.0")]
+[assembly: AssemblyVersion("26.12.5.0")]
+[assembly: AssemblyFileVersion("26.12.5.0")]

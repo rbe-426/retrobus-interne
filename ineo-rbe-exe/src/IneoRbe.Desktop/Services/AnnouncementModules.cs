@@ -122,21 +122,27 @@ namespace IneoRbe.Desktop.Services
             Stops = new List<StopAnnouncement>();
             Traffic = new List<LineTraffic>();
         }
+        private LineAnnouncements LineOf(StopAnnouncement stop)
+        {
+            return Lines.FirstOrDefault(l => l.Line == stop.Line && l.Direction == stop.Direction);
+        }
+        // Le numéro de ligne et la destination se règlent une fois par ligne / sens ; les valeurs d'arrêt ne servent que sans réglage de ligne.
+        public string LineTextOf(StopAnnouncement stop) { var line = LineOf(stop); return line == null ? stop.LineText : line.LineText; }
+        public string DirectionTextOf(StopAnnouncement stop) { var line = LineOf(stop); return line == null ? stop.DirectionText : line.Destination; }
         public AnnouncementSequence Sequence(StopAnnouncement stop, bool arrival)
         {
-            var line = Lines.FirstOrDefault(l => l.Line == stop.Line && l.Direction == stop.Direction);
+            var line = LineOf(stop);
             return stop.Custom ? (arrival ? stop.Arrival : stop.Before) :
                 line != null && line.Custom ? (arrival ? line.Arrival : line.Before) : (arrival ? Arrival : Before);
         }
+        // Annonces effectives d'une ligne / d'un sens : les siennes si elle est personnalisée, sinon le modèle général.
         public LineAnnouncements ResolveLine(LineAnnouncements line)
         {
+            Func<AnnouncementSequence, AnnouncementSequence, AnnouncementSequence> pick = (own, general) => ((line.Custom ? own : general) ?? new AnnouncementSequence()).Copy();
             return new LineAnnouncements {
                 Line = line.Line, Direction = line.Direction, LineText = line.LineText, Destination = line.Destination, Custom = line.Custom,
-                Before = (line.Custom ? line.Before : Before).Copy(),
-                Arrival = (line.Custom ? line.Arrival : Arrival).Copy(),
-                Intro = (line.Custom ? line.Intro : Intro).Copy(),
-                Welcome = (line.Custom ? line.Welcome : Welcome).Copy(),
-                Terminus = (line.Custom ? line.Terminus : Terminus).Copy()
+                Before = pick(line.Before, Before), Arrival = pick(line.Arrival, Arrival),
+                Intro = pick(line.Intro, Intro), Welcome = pick(line.Welcome, Welcome), Terminus = pick(line.Terminus, Terminus)
             };
         }
         public StopAnnouncement Find(string line, string city, string label, double lat, double lng, string direction = null)
@@ -147,12 +153,11 @@ namespace IneoRbe.Desktop.Services
         }
         public string Text(AnnouncementBlock block, StopAnnouncement stop)
         {
-            var line = Lines.FirstOrDefault(l => l.Line == stop.Line && l.Direction == stop.Direction);
             switch (block.Kind)
             {
                 case "STOP": return stop.StopText;
-                case "LINE": return line == null ? stop.LineText : line.LineText;
-                case "DIRECTION": return line == null ? stop.DirectionText : line.Destination;
+                case "LINE": return LineTextOf(stop);
+                case "DIRECTION": return DirectionTextOf(stop);
                 case "TRAFFIC": var traffic = Traffic.FirstOrDefault(t => t.Line == stop.Line); return traffic == null ? "" : traffic.Text;
                 default: return block.Text;
             }

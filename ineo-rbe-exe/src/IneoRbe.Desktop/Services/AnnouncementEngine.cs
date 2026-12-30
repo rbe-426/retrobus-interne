@@ -427,13 +427,14 @@ namespace IneoRbe.Desktop.Services
             var modules = _config.AnnouncementModules;
             if (_routeNext < 0 || _routeNext >= route.Stops.Count) return;
             var line = modules.Lines.FirstOrDefault(l => l.Line == route.Line && l.Direction == route.Direction);
-            if (!_routeIntro && line != null)
+            // Annonces effectives de ce sens : les siennes s'il est personnalisé, sinon le modèle général.
+            var lineSet = line == null ? null : modules.ResolveLine(line);
+            if (!_routeIntro && lineSet != null)
             {
                 _routeIntro = true;
                 var first = route.Stops[_routeNext];
                 var introStop = new StopAnnouncement { Line = route.Line, Direction = route.Direction, StopText = PlaceOf(first), City = CityOf(first), LineText = line.LineText, DirectionText = line.Destination };
-                var intro = line.Custom ? line.Intro : modules.Intro;
-                if (intro.Enabled) QueueSequence(intro, introStop);
+                if (lineSet.Intro.Enabled) QueueSequence(lineSet.Intro, introStop);
             }
             // La console peut être recalée après un arrêt manqué : reprendre au point atteint.
             for (var candidate = _routeNext + 1; candidate < route.Stops.Count; candidate++)
@@ -464,12 +465,10 @@ namespace IneoRbe.Desktop.Services
             if (distance <= (arrival.Enabled ? arrival.DistanceMeters : ArriveMeters))
             {
                 if (arrival.Enabled && _moduleArrival.Add(index)) QueueSequence(arrival, configured);
-                if (line != null)
+                if (lineSet != null)
                 {
-                    var welcome = line.Custom ? line.Welcome : modules.Welcome;
-                    var terminus = line.Custom ? line.Terminus : modules.Terminus;
-                    if (welcome.Enabled) QueueSequence(welcome, configured);
-                    if (index == route.Stops.Count - 1 && terminus.Enabled) QueueSequence(terminus, configured);
+                    if (lineSet.Welcome.Enabled) QueueSequence(lineSet.Welcome, configured);
+                    if (index == route.Stops.Count - 1 && lineSet.Terminus.Enabled) QueueSequence(lineSet.Terminus, configured);
                 }
                 _routeNext++;
             }
@@ -494,7 +493,7 @@ namespace IneoRbe.Desktop.Services
                         else Enqueue(path);
                         continue;
                     }
-                    text = TtsEngine.Fill(existing.Text, stop.LineText, stop.DirectionText, stop.StopText, "", stop.City);
+                    text = TtsEngine.Fill(existing.Text, modules.LineTextOf(stop), modules.DirectionTextOf(stop), stop.StopText, "", stop.City);
                 }
                 if (string.IsNullOrWhiteSpace(text)) continue;
                 var norm = _config.Norms.Tts;
