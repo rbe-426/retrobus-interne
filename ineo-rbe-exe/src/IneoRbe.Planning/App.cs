@@ -168,7 +168,7 @@ namespace IneoRbe.Planning
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var logo = Ui.Branding();
+            var logo = Ui.Branding(true);
             logo.Margin = new Thickness(0, 0, 0, 8);
             grid.Children.Add(logo);
             if (pending != null)

@@ -19,7 +19,6 @@ D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\bin\Release\In
 D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\bin\Release\IneoRbe.Planning.pdb
 D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\bin\Release\BouncyCastle.Crypto.dll
 D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe.Planning.csproj.AssemblyReference.cache
-D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe.Planning.g.resources
 D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe.Planning.csproj.CoreCompileInputs.cache
 D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe..5E564748.Up2Date
 D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe.Planning.exe

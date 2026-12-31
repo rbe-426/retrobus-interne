@@ -12,12 +12,17 @@ namespace IneoRbe.Planning
         public const string AppName = "RétroBus T-REX";
         public const string AppDescription = "ouTils des Responsabilités d'EXploitation";
 
-        public static StackPanel Branding()
+        public static Image Branding(bool splash = false)
         {
-            var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            panel.Children.Add(Text(AppName, 24, true, Brushes.White));
-            panel.Children.Add(Text(AppDescription, 12, false, Brushes.White));
-            return panel;
+            return new Image
+            {
+                Source = AppImages.Load(splash ? "splash-logo.png" : "logo.png"),
+                Width = splash ? 410 : double.NaN,
+                Height = splash ? 145 : 40,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = AppName + " — " + AppDescription,
+            };
         }
         public static readonly Brush Carbon = Brush("#0F172A");
         public static readonly Brush Red = Brush("#9F063A");
