@@ -23,3 +23,4 @@ D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\In
 D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe..5E564748.Up2Date
 D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe.Planning.exe
 D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe.Planning.pdb
+D:\Dev\RETROBUS_ESSONNE\Interne\ineo-rbe-exe\src\IneoRbe.Planning\obj\Release\IneoRbe.Planning.g.resources
