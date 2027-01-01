@@ -583,6 +583,7 @@ const FinanceScheduledOps = () => {
                 </CardBody>
                 <CardBody pt={0}>
                   {op.paymentPlan && <Button mb={3} size="sm" leftIcon={<FiFileText />} variant="outline" onClick={() => setPlanEditor({ operation: op })}>Ouvrir l’échéancier</Button>}
+                  {op.paymentPlan && op.clientId && <Badge ml={2} mb={3} colorScheme="green" variant="outline">Partagé avec le client</Badge>}
                   <HStack flexWrap="wrap">
                     <Button 
                       size="sm" 

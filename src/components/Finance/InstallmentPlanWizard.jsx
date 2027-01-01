@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, AlertIcon, Box, Button, FormControl, FormLabel, Grid, HStack, Input,
-  Modal, ModalBody, ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalOverlay,
+  Alert, AlertIcon, Box, Button, FormControl, FormHelperText, FormLabel, Grid, HStack, Input,
+  Modal, ModalBody, ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalOverlay, Select,
   SimpleGrid, Step, StepIndicator, StepNumber, StepSeparator, StepStatus, StepTitle, Stepper,
   Table, Tbody, Td, Text, Textarea, Th, Thead, Tr, VStack, useToast,
 } from '@chakra-ui/react';
@@ -24,8 +24,19 @@ export default function InstallmentPlanWizard({ operation = null, onClose, onSav
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [logosReady, setLogosReady] = useState(false);
+  const [clients, setClients] = useState([]);
+  const [clientId, setClientId] = useState(operation?.clientId || '');
   const toast = useToast();
   const locked = Number(operation?.paymentsCount || 0) > 0;
+
+  useEffect(() => {
+    let active = true;
+    fetchWithCSRF('/api/finance/clients')
+      .then(response => (response.ok ? response.json() : []))
+      .then(list => { if (active && Array.isArray(list)) setClients(list); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -70,7 +81,7 @@ export default function InstallmentPlanWizard({ operation = null, onClose, onSav
       const response = await fetchWithCSRF(`/api/finance/scheduled-operations${operation ? `/${operation.id}` : ''}`, {
         method: operation ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paymentPlan: normalized }),
+        body: JSON.stringify({ paymentPlan: normalized, clientId: clientId || null }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Enregistrement impossible.');
@@ -112,6 +123,13 @@ export default function InstallmentPlanWizard({ operation = null, onClose, onSav
                   {input('creditorDetails', 'Coordonnées du créancier', { multiline: true })}
                 </SimpleGrid>
                 {input('purpose', 'Origine de la somme due / objet', { multiline: true })}
+                <FormControl>
+                  <FormLabel htmlFor="plan-client">Client débiteur (facultatif)</FormLabel>
+                  <Select id="plan-client" placeholder="Aucun : échéancier interne" value={clientId} onChange={e => setClientId(e.target.value)}>
+                    {clients.map(client => <option key={client.id} value={client.id}>{client.company || client.name}</option>)}
+                  </Select>
+                  <FormHelperText>Si un client est choisi, il retrouve cet échéancier et ses règlements dans son Compte RBE.</FormHelperText>
+                </FormControl>
               </>}
               {step === 1 && <>
                 {locked && <Alert status="info"><AlertIcon />Des paiements sont enregistrés : les dates et montants sont verrouillés. Les conditions et coordonnées restent modifiables.</Alert>}

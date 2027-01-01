@@ -11,7 +11,7 @@ import { getStatusMeta, getDocStatus, FOLLOW_UP, INVOICE_STATUSES, QUOTE_STATUSE
 
 const TYPES = {
   ENTREPRISE: 'Entreprise', COLLECTIVITE: 'Collectivité', ASSOCIATION: 'Association',
-  PARTICULIER: 'Particulier', PRODUCTION: 'Production', AUTRE: 'Autre'
+  PARTICULIER: 'Particulier / Groupe indépendant', PRODUCTION: 'Production', AUTRE: 'Autre'
 };
 const STATUSES = { PROSPECT: 'Prospect', ACTIVE: 'Actif', INACTIVE: 'Inactif' };
 const STATUS_COLORS = { PROSPECT: 'orange', ACTIVE: 'green', INACTIVE: 'gray' };
@@ -199,12 +199,195 @@ function PortfolioModal({ isOpen, onClose, portfolio, onSaved }) {
   );
 }
 
+function ClientPortalAccess({ client }) {
+  const toast = useToast();
+  const [access, setAccess] = useState(undefined);
+  const [busy, setBusy] = useState(false);
+  const [handover, setHandover] = useState(null);
+
+  useEffect(() => {
+    setAccess(undefined);
+    setHandover(null);
+    api(`/api/finance/clients/${client.id}/portal-access`).then((data) => setAccess(data.access)).catch(() => setAccess(null));
+  }, [client.id]);
+
+  const send = async () => {
+    if (access && !window.confirm('Un nouveau mot de passe provisoire sera envoyé et le mot de passe actuel du client ne fonctionnera plus. Continuer ?')) return;
+    setBusy(true);
+    try {
+      const data = await api(`/api/finance/clients/${client.id}/portal-access`, { method: 'POST', body: JSON.stringify({}) });
+      setAccess(data.access);
+      setHandover(data.emailSent ? null : data.temporaryPassword);
+      toast({
+        status: data.emailSent ? 'success' : 'warning',
+        title: data.emailSent ? `Identifiants envoyés à ${data.access.email}` : 'Accès créé, e-mail non envoyé',
+        description: data.emailSent ? undefined : 'Le compte NoReply n’est pas connecté : transmettez vous-même les identifiants affichés.',
+        duration: data.emailSent ? 4000 : 9000,
+      });
+    } catch (e) {
+      toast({ status: 'error', title: 'Accès non créé', description: e.message });
+    } finally { setBusy(false); }
+  };
+
+  const disable = async () => {
+    if (!window.confirm('Désactiver le Compte RBE de ce client ? Il ne pourra plus se connecter.')) return;
+    setBusy(true);
+    try {
+      const data = await api(`/api/finance/clients/${client.id}/portal-access`, { method: 'DELETE' });
+      setAccess(data.access);
+      setHandover(null);
+    } catch (e) {
+      toast({ status: 'error', title: 'Désactivation impossible', description: e.message });
+    } finally { setBusy(false); }
+  };
+
+  const state = !access ? null
+    : !access.isActive ? { label: 'Désactivé', color: 'gray' }
+      : access.temporaryPasswordExpired ? { label: 'Mot de passe provisoire expiré', color: 'red' }
+        : access.mustChangePassword ? { label: 'En attente de première connexion', color: 'orange' }
+          : { label: 'Actif', color: 'green' };
+
+  return (
+    <Box mb={4} p={3} borderWidth="1px" borderRadius="md">
+      <HStack justify="space-between" align="flex-start" flexWrap="wrap" gap={2}>
+        <Box>
+          <HStack mb={1}><Heading size="sm">Compte RBE</Heading>{state && <Badge colorScheme={state.color}>{state.label}</Badge>}</HStack>
+          {access === undefined ? <Spinner size="sm" /> : access ? (
+            <Text fontSize="sm" color="gray.600">
+              Identifiant <b>{access.identifier}</b> · {access.email}
+              {access.lastLoginAt ? ` · dernière connexion le ${fmtDate(access.lastLoginAt)}` : ' · jamais connecté'}
+            </Text>
+          ) : (
+            <Text fontSize="sm" color="gray.600">
+              {client.email
+                ? `Ce client n’a pas encore d’accès à son espace sur le site. Les identifiants seront envoyés à ${client.email}.`
+                : 'Renseignez l’adresse e-mail du client dans sa fiche pour lui ouvrir un accès.'}
+            </Text>
+          )}
+        </Box>
+        {access !== undefined && (
+          <HStack>
+            <Button size="sm" colorScheme="blue" onClick={send} isLoading={busy} isDisabled={!access && !client.email}>
+              {access ? 'Renvoyer un mot de passe provisoire' : 'Créer l’accès et envoyer les identifiants'}
+            </Button>
+            {access?.isActive && <Button size="sm" variant="ghost" colorScheme="red" onClick={disable} isDisabled={busy}>Désactiver</Button>}
+          </HStack>
+        )}
+      </HStack>
+      {handover && access && (
+        <Box mt={3} p={3} bg="orange.50" borderRadius="md" fontSize="sm">
+          <Text fontWeight="bold" mb={1}>À transmettre au client (affiché une seule fois)</Text>
+          <Text>Identifiant : <b>{access.identifier}</b></Text>
+          <Text>Mot de passe provisoire : <b>{handover}</b></Text>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+function ClientInstallmentPlans({ client }) {
+  const toast = useToast();
+  const [data, setData] = useState(null);
+  const [choice, setChoice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [deposit, setDeposit] = useState({ planId: '', amount: '', date: new Date().toISOString().slice(0, 10) });
+
+  const load = useCallback(() => api(`/api/finance/clients/${client.id}/installment-plans`)
+    .then(setData).catch(() => setData({ shared: [], available: [] })), [client.id]);
+  useEffect(() => { setData(null); setChoice(''); load(); }, [load]);
+
+  const change = async (operationId, method) => {
+    if (method === 'DELETE' && !window.confirm('Retirer cet échéancier de l’espace du client ? Les signatures déjà faites restent conservées.')) return;
+    setBusy(true);
+    try {
+      await api(`/api/finance/clients/${client.id}/installment-plans/${operationId}`, { method });
+      setChoice('');
+      await load();
+    } catch (e) {
+      toast({ status: 'error', title: method === 'PUT' ? 'Envoi impossible' : 'Retrait impossible', description: e.message });
+    } finally { setBusy(false); }
+  };
+
+  const addDeposit = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api(`/api/finance/scheduled-operations/${deposit.planId}/payments`, { method: 'POST', body: JSON.stringify({ amount: deposit.amount, period: deposit.date }) });
+      setDeposit({ planId: '', amount: '', date: new Date().toISOString().slice(0, 10) });
+      await load();
+      toast({ status: 'success', title: 'Dépôt enregistré', description: 'Le client le voit dans son Compte RBE et peut le valider.' });
+    } catch (e) {
+      toast({ status: 'error', title: 'Dépôt non enregistré', description: e.message });
+    } finally { setBusy(false); }
+  };
+
+  const label = (plan) => `${plan.reference} — ${plan.purpose || 'sans objet'} (${eur(plan.totalAmount)})`;
+  const day = (value) => String(value || '').split('-').reverse().join('/');
+
+  return (
+    <Box mb={4} p={3} borderWidth="1px" borderRadius="md">
+      <Heading size="sm" mb={1}>Échéanciers</Heading>
+      <Text fontSize="sm" color="gray.600" mb={2}>L’échéancier envoyé apparaît dans le Compte RBE du client, qui le signe. Chaque dépôt saisi ici lui est ensuite présenté pour validation.</Text>
+      {data === null ? <Spinner size="sm" /> : (
+        <>
+          {data.shared.length === 0 && <Text fontSize="sm" color="gray.500" mb={2}>Aucun échéancier envoyé à ce client.</Text>}
+          {data.shared.map((plan) => (
+            <Box key={plan.id} fontSize="sm" py={2} borderBottomWidth="1px">
+              <HStack justify="space-between" align="flex-start">
+                <Box>
+                  <Text fontWeight="600">
+                    {plan.reference} — {plan.purpose || 'sans objet'}
+                    {plan.signature
+                      ? <Tooltip label={`Signé par ${plan.signature.signerName} le ${new Date(plan.signature.signedAt).toLocaleString('fr-FR')} · empreinte ${plan.signature.documentSha256.slice(0, 16)}…`}><Badge ml={2} colorScheme="green">Signé par le client</Badge></Tooltip>
+                      : <Badge ml={2} colorScheme="orange">En attente de signature</Badge>}
+                  </Text>
+                  <Text color="gray.600">{plan.installments} échéance(s) · {eur(plan.paidAmount)} réglés sur {eur(plan.totalAmount)} · reste {eur(plan.remainingAmount)}</Text>
+                </Box>
+                <HStack flexShrink={0}>
+                  <Button size="xs" colorScheme="blue" variant="outline" isDisabled={busy || plan.remainingAmount <= 0} onClick={() => setDeposit((current) => ({ ...current, planId: current.planId === plan.id ? '' : plan.id }))}>Saisir un dépôt</Button>
+                  <Button size="xs" variant="ghost" colorScheme="red" isDisabled={busy} onClick={() => change(plan.id, 'DELETE')}>Retirer</Button>
+                </HStack>
+              </HStack>
+              {plan.payments.map((payment) => (
+                <Text key={payment.id} pl={3} mt={1}>
+                  Dépôt du {day(payment.period)} : <b>{eur(payment.amount)}</b>{' '}
+                  {payment.validation
+                    ? <Tooltip label={`Validé par ${payment.validation.signerName} le ${new Date(payment.validation.signedAt).toLocaleString('fr-FR')}`}><Badge colorScheme="green" variant="outline">Validé par le client</Badge></Tooltip>
+                    : <Badge colorScheme="orange" variant="outline">{plan.signature ? 'En attente de validation' : 'Validation possible après signature'}</Badge>}
+                </Text>
+              ))}
+              {deposit.planId === plan.id && (
+                <HStack as="form" onSubmit={addDeposit} mt={2} align="flex-end" flexWrap="wrap">
+                  <FormControl isRequired w="150px"><FormLabel fontSize="xs" mb={1}>Somme déposée (€)</FormLabel><Input size="sm" type="number" min="0.01" step="0.01" max={plan.remainingAmount} value={deposit.amount} onChange={(e) => setDeposit((current) => ({ ...current, amount: e.target.value }))} /></FormControl>
+                  <FormControl isRequired w="170px"><FormLabel fontSize="xs" mb={1}>Date du dépôt</FormLabel><Input size="sm" type="date" value={deposit.date} onChange={(e) => setDeposit((current) => ({ ...current, date: e.target.value }))} /></FormControl>
+                  <Button size="sm" type="submit" colorScheme="blue" isLoading={busy}>Enregistrer le dépôt</Button>
+                </HStack>
+              )}
+            </Box>
+          ))}
+          <HStack mt={3}>
+            <Select size="sm" placeholder={data.available.length ? 'Choisir un échéancier à envoyer…' : 'Aucun échéancier disponible'} value={choice} onChange={(e) => setChoice(e.target.value)} isDisabled={!data.available.length}>
+              {data.available.map((plan) => <option key={plan.id} value={plan.id}>{label(plan)}</option>)}
+            </Select>
+            <Button size="sm" colorScheme="blue" flexShrink={0} isDisabled={!choice} isLoading={busy} onClick={() => change(choice, 'PUT')}>Envoyer pour signature</Button>
+          </HStack>
+          <Text fontSize="xs" color="gray.500" mt={1}>Les échéanciers se créent dans Finance &gt; Opérations programmées. Un dépôt saisi ici y est aussi comptabilisé.</Text>
+        </>
+      )}
+    </Box>
+  );
+}
 function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument, onStatusChange, onAssign }) {
   const [docs, setDocs] = useState(null);
+  const [signatures, setSignatures] = useState({});
   useEffect(() => {
     if (!client) return;
     setDocs(null);
+    setSignatures({});
     api(`/api/finance/clients/${client.id}/documents`).then(setDocs).catch(() => setDocs([]));
+    api(`/api/finance/clients/${client.id}/portal-signatures`)
+      .then((data) => setSignatures(Object.fromEntries((data.signatures || []).map((s) => [s.documentId, s]))))
+      .catch(() => {});
   }, [client]);
   if (!client) return null;
   const s = client.stats;
@@ -262,6 +445,8 @@ function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument, onSt
             ))}
             {client.notes && <Text color="gray.500" whiteSpace="pre-line">{client.notes}</Text>}
           </VStack>
+          <ClientPortalAccess client={client} />
+          <ClientInstallmentPlans client={client} />
           <Heading size="sm" mb={2}>Documents</Heading>
           {docs === null ? <Spinner /> : docs.length === 0 ? <Text color="gray.500" fontSize="sm">Aucun document pour ce client.</Text> : (
             <Table size="sm">
@@ -270,7 +455,14 @@ function ClientDetail({ client, portfolios, onClose, onEdit, onNewDocument, onSt
                 {docs.map((d) => (
                   <Tr key={d.id}>
                     <Td><Badge colorScheme={d.type === 'INVOICE' ? 'purple' : 'blue'} mr={2}>{d.type === 'INVOICE' ? 'Facture' : 'Devis'}</Badge>{d.number}</Td>
-                    <Td>{d.title}</Td>
+                    <Td>
+                      {d.title}
+                      {signatures[d.id] && (
+                        <Tooltip label={`Signature électronique : « ${signatures[d.id].mention} » par ${signatures[d.id].signerName}${signatures[d.id].signerRole ? `, ${signatures[d.id].signerRole}` : ''}, le ${new Date(signatures[d.id].signedAt).toLocaleString('fr-FR')} · IP ${signatures[d.id].ipAddress || 'inconnue'} · empreinte ${signatures[d.id].documentSha256.slice(0, 16)}…`}>
+                          <Badge ml={2} colorScheme="green" variant="outline">Signé en ligne</Badge>
+                        </Tooltip>
+                      )}
+                    </Td>
                     <Td>{fmtDate(d.date)}</Td>
                     <Td isNumeric>{eur(docAmount(d))}</Td>
                     <Td onClick={(e) => e.stopPropagation()}>
